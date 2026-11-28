@@ -1,10 +1,11 @@
 extends Area3D
 ## Kinder Bueno (обычный или золотой). Крутится, подпрыгивает, собирается при касании.
 
-const Util = preload("res://util.gd")
+const Util = preload("res://scripts/core/util.gd")
 
 var golden := false
 var value := 1
+var key := ""        # для золотых: уникальный ключ "уровень:номер"
 
 var _base_y := 0.0
 var _t := 0.0
@@ -59,5 +60,5 @@ func _process(delta: float) -> void:
 
 func _on_body_entered(body: Node) -> void:
 	if body.has_method("collect"):
-		body.collect(value, golden)
+		body.collect(value, golden, key)
 		queue_free()

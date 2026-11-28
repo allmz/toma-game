@@ -25,3 +25,6 @@ F / ЛКМ — удар, Q — ульта «гном», R — респаун, Es
 
 ## Дизайн-документ
 GDD «Тома: Путь в рехаб»: https://claude.ai/artifact/FxteGZkrhLJus7tU5DE9bs
+
+## Автотесты
+`godot --headless --fixed-fps 60 res://tests/test_all.tscn -- apartment yard race menu`

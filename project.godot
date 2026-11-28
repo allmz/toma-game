@@ -3,9 +3,13 @@ config_version=5
 
 [application]
 
-config/name="Toma - Test Location"
-run/main_scene="res://main.tscn"
+config/name="Тома: Путь в рехаб"
+run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.3", "Forward Plus")
+
+[autoload]
+
+Game="*res://scripts/core/game.gd"
 
 [display]
 

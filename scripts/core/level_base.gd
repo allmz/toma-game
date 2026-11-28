@@ -1,0 +1,301 @@
+extends Node3D
+## Базовый класс уровня: окружение, Тома, HUD, пауза и хелперы для сборки уровня из плейсхолдеров.
+## Уровень наследует этот скрипт и переопределяет build().
+
+const Util = preload("res://scripts/core/util.gd")
+const PlayerScript = preload("res://scripts/player/player.gd")
+const NormisScript = preload("res://scripts/enemies/normis.gd")
+const Collectible = preload("res://scripts/objects/collectible.gd")
+const TriggerZone = preload("res://scripts/objects/trigger_zone.gd")
+const HudScript = preload("res://scripts/ui/hud.gd")
+const PauseScript = preload("res://scripts/ui/pause_menu.gd")
+
+var level_id := "test"
+var level_title := "Тестовая локация"
+var environment_preset := "day"     # day | sunset | indoor | night
+var spawn_position := Vector3(0, 1.2, 0)
+var spawn_yaw := 0.0
+
+var player: CharacterBody3D
+var hud: CanvasLayer
+var completed := false
+
+var _movers: Array = []
+var _time := 0.0
+var _golden_index := 0
+
+
+func _ready() -> void:
+	Game.current_level = level_id
+	_setup_environment()
+	hud = HudScript.new()
+	add_child(hud)
+	add_child(PauseScript.new())
+	build()
+	_spawn_player()
+	hud.player = player
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	hud.show_big(level_title, 2.0)
+	after_spawn()
+
+
+## Переопредели: собрать геометрию уровня.
+func build() -> void:
+	pass
+
+
+## Переопредели при необходимости: вызывается после появления Томы.
+func after_spawn() -> void:
+	pass
+
+
+func _spawn_player() -> void:
+	player = PlayerScript.new()
+	player.position = spawn_position
+	add_child(player)
+	player.cam_yaw = spawn_yaw
+	player.message.connect(hud.show_message)
+
+
+func complete_level(text := "УРОВЕНЬ ПРОЙДЕН!") -> void:
+	if completed:
+		return
+	completed = true
+	Game.complete_level(level_id)
+	hud.show_big(text, 3.0)
+	player.controls_enabled = false
+	await get_tree().create_timer(3.0).timeout
+	Game.set_meta("open_map", true)
+	Game.go_to_menu()
+
+
+# ================================================================ окружение
+
+func _setup_environment() -> void:
+	var env := Environment.new()
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	var sun := DirectionalLight3D.new()
+	sun.shadow_enabled = true
+	match environment_preset:
+		"sunset":
+			sm.sky_top_color = Color(0.35, 0.35, 0.75)
+			sm.sky_horizon_color = Color(1.0, 0.6, 0.4)
+			sm.ground_horizon_color = Color(1.0, 0.6, 0.4)
+			sm.ground_bottom_color = Color(0.25, 0.2, 0.25)
+			sun.rotation_degrees = Vector3(-18, -60, 0)
+			sun.light_color = Color(1.0, 0.75, 0.55)
+			sun.light_energy = 1.0
+			env.ambient_light_energy = 0.45
+		"indoor":
+			sm.sky_top_color = Color(0.2, 0.2, 0.35)
+			sm.sky_horizon_color = Color(0.5, 0.4, 0.5)
+			sm.ground_horizon_color = Color(0.5, 0.4, 0.5)
+			sm.ground_bottom_color = Color(0.1, 0.1, 0.12)
+			sun.rotation_degrees = Vector3(-40, 30, 0)
+			sun.light_color = Color(1.0, 0.85, 0.7)
+			sun.light_energy = 0.5
+			env.ambient_light_energy = 0.55
+		"night":
+			sm.sky_top_color = Color(0.03, 0.03, 0.1)
+			sm.sky_horizon_color = Color(0.15, 0.1, 0.3)
+			sm.ground_horizon_color = Color(0.15, 0.1, 0.3)
+			sm.ground_bottom_color = Color(0.02, 0.02, 0.05)
+			sun.rotation_degrees = Vector3(-50, -30, 0)
+			sun.light_color = Color(0.6, 0.65, 1.0)
+			sun.light_energy = 0.35
+			env.ambient_light_energy = 0.5
+		_:
+			sm.sky_top_color = Color(0.3, 0.55, 1.0)
+			sm.sky_horizon_color = Color(0.75, 0.88, 1.0)
+			sm.ground_horizon_color = Color(0.75, 0.88, 1.0)
+			sm.ground_bottom_color = Color(0.35, 0.5, 0.35)
+			sun.rotation_degrees = Vector3(-55, -35, 0)
+			sun.light_energy = 0.9
+			env.ambient_light_energy = 0.35
+	sky.sky_material = sm
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 0.9
+	env.glow_enabled = true
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.25
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	add_child(sun)
+
+
+# ================================================================ хелперы сборки
+
+func add_box(pos: Vector3, size: Vector3, color: Color, rot_deg := Vector3.ZERO, parent: Node = null) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.position = pos
+	body.rotation_degrees = rot_deg
+	body.add_child(Util.box(size, color))
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	cs.shape = shape
+	body.add_child(cs)
+	(parent if parent else self).add_child(body)
+	return body
+
+
+func add_deco(mesh: Node3D, pos: Vector3, rot_deg := Vector3.ZERO) -> Node3D:
+	mesh.position = pos
+	mesh.rotation_degrees = rot_deg
+	add_child(mesh)
+	return mesh
+
+
+func add_sign(pos: Vector3, text: String, size := 72) -> Label3D:
+	var l := Util.label3d(text, pos, size)
+	add_child(l)
+	return l
+
+
+func add_light(pos: Vector3, color := Color(1, 0.85, 0.65), energy := 2.0, rng := 12.0) -> OmniLight3D:
+	var l := OmniLight3D.new()
+	l.position = pos
+	l.light_color = color
+	l.light_energy = energy
+	l.omni_range = rng
+	add_child(l)
+	return l
+
+
+func add_bueno(pos: Vector3, golden := false) -> Node:
+	var c := Collectible.new()
+	c.golden = golden
+	c.position = pos
+	if golden:
+		c.key = "%s:%d" % [level_id, _golden_index]
+		_golden_index += 1
+		if Game.has_golden(c.key):
+			c.free()
+			return null
+	add_child(c)
+	return c
+
+
+func add_bueno_line(a: Vector3, b: Vector3, count: int) -> void:
+	for i in count:
+		add_bueno(a.lerp(b, float(i) / maxf(count - 1, 1)))
+
+
+func add_normis(pos: Vector3, label := "нормис", color := Color(0.85, 0.32, 0.3), size := 1.0) -> Node:
+	var e := NormisScript.new()
+	e.position = pos
+	e.label_text = label
+	e.base_color = color
+	e.size = size
+	if size < 0.7:
+		e.hp = 1
+		e.damage = 5.0
+		e.drop_bueno = 1
+		e.speed_chase = 5.0
+	add_child(e)
+	return e
+
+
+func add_trigger(pos: Vector3, size: Vector3, callback: Callable, once := true) -> Area3D:
+	var t := TriggerZone.new()
+	t.position = pos
+	t.size = size
+	t.once = once
+	t.callback = callback
+	add_child(t)
+	return t
+
+
+func add_checkpoint(pos: Vector3, size := Vector3(4, 4, 4)) -> void:
+	var p := pos
+	add_trigger(pos, size, func(pl: Node) -> void:
+		pl.set_checkpoint(p + Vector3(0, 0.5, 0))
+		hud.show_message("Чекпоинт"))
+
+
+func add_mover(a: Vector3, b: Vector3, size: Vector3, color: Color, speed: float) -> AnimatableBody3D:
+	var mp := AnimatableBody3D.new()
+	mp.sync_to_physics = true
+	mp.position = a
+	mp.add_child(Util.box(size, color))
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	cs.shape = shape
+	mp.add_child(cs)
+	add_child(mp)
+	_movers.append({"node": mp, "a": a, "b": b, "speed": speed})
+	return mp
+
+
+func add_crate(pos: Vector3, size := 1.0, color := Color(0.75, 0.55, 0.3)) -> RigidBody3D:
+	var rb := RigidBody3D.new()
+	rb.mass = size
+	rb.position = pos
+	rb.add_child(Util.box(Vector3.ONE * size, color))
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3.ONE * size
+	cs.shape = sh
+	rb.add_child(cs)
+	add_child(rb)
+	return rb
+
+
+func add_rail(points: Array, color := Color(0.92, 0.92, 1.0), thickness := 0.14, posts := true) -> Path3D:
+	var path := Path3D.new()
+	var curve := Curve3D.new()
+	curve.bake_interval = 0.2
+	for i in points.size():
+		var p: Vector3 = points[i]
+		var t := Vector3.ZERO
+		if i > 0 and i < points.size() - 1:
+			t = (points[i + 1] - points[i - 1]) * 0.25
+		curve.add_point(p, -t, t)
+	path.curve = curve
+	path.add_to_group("rails")
+	add_child(path)
+
+	var rail_mat := Util.make_mat(color, false)
+	rail_mat.metallic = 0.6
+	rail_mat.roughness = 0.35
+	var post_mat := Util.make_mat(Color(0.4, 0.4, 0.5))
+	var total := curve.get_baked_length()
+	var step := 0.5
+	var d := 0.0
+	var since_post := 0.0
+	while d < total:
+		var a := curve.sample_baked(d)
+		var b := curve.sample_baked(minf(d + step, total))
+		var seg := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(thickness, thickness, a.distance_to(b) + 0.03)
+		bm.material = rail_mat
+		seg.mesh = bm
+		path.add_child(seg)
+		if a.distance_to(b) > 0.01:
+			seg.look_at_from_position((a + b) * 0.5, b, Vector3.UP)
+		since_post += step
+		if posts and since_post >= 3.0 and a.y > 0.4:
+			since_post = 0.0
+			var post := MeshInstance3D.new()
+			var pm := BoxMesh.new()
+			pm.size = Vector3(0.12, a.y - 0.1, 0.12)
+			pm.material = post_mat
+			post.mesh = pm
+			post.position = Vector3(a.x, (a.y - 0.1) * 0.5, a.z)
+			path.add_child(post)
+		d += step
+	return path
+
+
+func _physics_process(delta: float) -> void:
+	_time += delta
+	for m in _movers:
+		var t := (sin(_time * m.speed * TAU) + 1.0) * 0.5
+		(m.node as AnimatableBody3D).position = (m.a as Vector3).lerp(m.b, t)

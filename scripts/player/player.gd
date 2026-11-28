@@ -1,11 +1,11 @@
 extends CharacterBody3D
-## Тома (плейсхолдер-капсула цвета Тиффани).
-## Бег, спринт, прыжок + двойной прыжок, койот-тайм, буфер прыжка,
-## скольжение по рельсам, удар, ульта «гном», камера от третьего лица.
+## Тома. Бег, спринт, прыжок + двойной прыжок, койот-тайм, буфер прыжка,
+## гринд по рельсам, комбо из 3 ударов, оружие, ульта «гном», камера от 3-го лица.
 
 signal message(text: String)
+signal died
 
-const Util = preload("res://util.gd")
+const TomaModel = preload("res://scripts/player/toma_model.gd")
 
 const WALK_SPEED := 7.0
 const SPRINT_SPEED := 11.0
@@ -20,22 +20,23 @@ const COYOTE_TIME := 0.12
 const JUMP_BUFFER := 0.12
 const GRIND_SPEED_MIN := 9.0
 const GRIND_SPEED_MAX := 16.0
-const FEET_NORMAL := 0.8   # от центра капсулы до ног
+const FEET_NORMAL := 0.8
 const FEET_GNOME := 0.3
 const GNOME_DURATION := 8.0
 const MOUSE_SENS := 0.0025
-
-const TIFFANY := Color(0.506, 0.847, 0.816)
+const COMBO_WINDOW := 0.55
+const COMBO_DAMAGE := [1, 1, 2]
 
 var spawn_point := Vector3.ZERO
 var max_hp := 100.0
 var hp := 100.0
-var bueno := 0
-var golden_bueno := 0
 var ult := 0.0
+var ult_passive := 4.0           # ед./сек; на уровнях можно поменять
 var is_gnome := false
 var gnome_timer := 0.0
 var grinding := false
+var controls_enabled := true
+var external_velocity := Vector3.ZERO   # толкает/тянет извне (боссы, ветер); сбрасывается каждый кадр
 
 var _want_exit_gnome := false
 var _coyote := 0.0
@@ -43,6 +44,8 @@ var _jump_buffer := 0.0
 var _can_double_jump := true
 var _attack_cd := 0.0
 var _hurt_cd := 0.0
+var _combo_index := 0
+var _combo_timer := 0.0
 
 var _rail: Path3D = null
 var _grind_offset := 0.0
@@ -53,15 +56,16 @@ var _grind_cooldown := 0.0
 var cam_yaw := 0.0
 var cam_pitch := -0.35
 
+var model: Node3D
 var _body: Node3D
 var _capsule: CapsuleShape3D
 var _cam_pivot: Node3D
 var _spring: SpringArm3D
-var _camera: Camera3D
+var camera: Camera3D
 var _punch_area: Area3D
+var _punch_shape: SphereShape3D
 var _punch_fx: MeshInstance3D
 var _punch_fx_t := 0.0
-var _body_mat: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -70,7 +74,6 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(46.0)
 	floor_snap_length = 0.3
 
-	# --- коллизия
 	_capsule = CapsuleShape3D.new()
 	_capsule.radius = 0.4
 	_capsule.height = 1.6
@@ -78,59 +81,37 @@ func _ready() -> void:
 	cs.shape = _capsule
 	add_child(cs)
 
-	# --- визуал (вперёд = -Z)
 	_body = Node3D.new()
 	add_child(_body)
-	var mi := MeshInstance3D.new()
-	var cm := CapsuleMesh.new()
-	cm.radius = 0.4
-	cm.height = 1.6
-	_body_mat = Util.make_mat(TIFFANY)
-	cm.material = _body_mat
-	mi.mesh = cm
-	_body.add_child(mi)
-	for x in [-0.14, 0.14]:
-		var eye := MeshInstance3D.new()
-		var em := SphereMesh.new()
-		em.radius = 0.07
-		em.height = 0.14
-		em.material = Util.make_mat(Color(0.05, 0.05, 0.05))
-		eye.mesh = em
-		eye.position = Vector3(x, 0.45, -0.36)
-		_body.add_child(eye)
-	var hair := MeshInstance3D.new()
-	var hm := SphereMesh.new()
-	hm.radius = 0.42
-	hm.height = 0.5
-	hm.material = Util.make_mat(Color(0.2, 0.12, 0.08))
-	hair.mesh = hm
-	hair.position = Vector3(0, 0.62, 0.05)
-	_body.add_child(hair)
+	model = TomaModel.new()
+	_body.add_child(model)
+	model.set_weapon(Game.weapon)
 
-	# --- зона удара
 	_punch_area = Area3D.new()
 	_punch_area.position = Vector3(0, 0, -0.9)
+	_punch_area.collision_mask = 1
 	var pcs := CollisionShape3D.new()
-	var ps := SphereShape3D.new()
-	ps.radius = 0.85
-	pcs.shape = ps
+	_punch_shape = SphereShape3D.new()
+	_punch_shape.radius = 0.85
+	pcs.shape = _punch_shape
 	_punch_area.add_child(pcs)
 	_body.add_child(_punch_area)
 
 	_punch_fx = MeshInstance3D.new()
 	var fxm := SphereMesh.new()
-	fxm.radius = 0.35
-	fxm.height = 0.7
-	var fxmat := Util.make_mat(Color(1, 1, 0.6), false)
+	fxm.radius = 0.3
+	fxm.height = 0.6
+	var fxmat := StandardMaterial3D.new()
+	fxmat.albedo_color = Color(1, 1, 0.7, 0.7)
+	fxmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	fxmat.emission_enabled = true
 	fxmat.emission = Color(1, 0.9, 0.4)
 	fxm.material = fxmat
 	_punch_fx.mesh = fxm
-	_punch_fx.position = Vector3(0, 0.1, -0.9)
+	_punch_fx.position = Vector3(0, 0.1, -0.95)
 	_punch_fx.visible = false
 	_body.add_child(_punch_fx)
 
-	# --- камера
 	_cam_pivot = Node3D.new()
 	_cam_pivot.top_level = true
 	add_child(_cam_pivot)
@@ -140,18 +121,18 @@ func _ready() -> void:
 	_spring.margin = 0.2
 	_spring.add_excluded_object(get_rid())
 	_cam_pivot.add_child(_spring)
-	_camera = Camera3D.new()
-	_camera.fov = 70.0
-	_spring.add_child(_camera)
-	_camera.current = true
+	camera = Camera3D.new()
+	camera.fov = 70.0
+	_spring.add_child(camera)
+	camera.current = true
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if get_tree().paused:
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		cam_yaw -= event.relative.x * MOUSE_SENS
 		cam_pitch = clampf(cam_pitch - event.relative.y * MOUSE_SENS, -1.3, 0.5)
-	elif event.is_action_pressed("ui_cancel"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -160,13 +141,16 @@ func _physics_process(delta: float) -> void:
 	_attack_cd = maxf(_attack_cd - delta, 0.0)
 	_hurt_cd = maxf(_hurt_cd - delta, 0.0)
 	_grind_cooldown = maxf(_grind_cooldown - delta, 0.0)
+	_combo_timer = maxf(_combo_timer - delta, 0.0)
+	if _combo_timer <= 0.0:
+		_combo_index = 0
 
-	if Input.is_action_just_pressed("jump"):
+	if controls_enabled and Input.is_action_just_pressed("jump"):
 		_jump_buffer = JUMP_BUFFER
 	else:
 		_jump_buffer = maxf(_jump_buffer - delta, 0.0)
 
-	if Input.is_action_just_pressed("reset"):
+	if controls_enabled and Input.is_action_just_pressed("reset"):
 		respawn()
 		return
 
@@ -178,12 +162,14 @@ func _physics_process(delta: float) -> void:
 		_process_move(delta)
 		_try_start_grind()
 
-	if Input.is_action_just_pressed("attack"):
-		_attack()
-	if Input.is_action_just_pressed("ult"):
+	if controls_enabled and Input.is_action_just_pressed("attack"):
+		attack()
+	if controls_enabled and Input.is_action_just_pressed("ult"):
 		_toggle_gnome()
 
-	if global_position.y < -20.0:
+	external_velocity = Vector3.ZERO
+	if global_position.y < -25.0:
+		message.emit("Тома упала. Назад к чекпоинту")
 		respawn()
 
 
@@ -196,22 +182,20 @@ func _process(delta: float) -> void:
 	if _punch_fx_t > 0.0:
 		_punch_fx_t -= delta
 		_punch_fx.visible = true
-		_punch_fx.scale = Vector3.ONE * (1.0 + (0.15 - _punch_fx_t) * 4.0)
+		_punch_fx.scale = Vector3.ONE * (1.0 + (0.15 - _punch_fx_t) * 5.0)
 	else:
 		_punch_fx.visible = false
 
-	var c := TIFFANY
-	if grinding:
-		c = Color(1.0, 0.95, 0.5)
-	if _hurt_cd > 0.5:
-		c = Color(1, 0.3, 0.3)
-	_body_mat.albedo_color = c
+	var hv := Vector3(velocity.x, 0, velocity.z)
+	model.set_motion(0.0 if grinding else hv.length(), is_on_floor() or grinding, velocity.y)
 
 
 # ---------------------------------------------------------------- движение
 
 func _process_move(delta: float) -> void:
-	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input := Vector2.ZERO
+	if controls_enabled:
+		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var dir := Basis(Vector3.UP, cam_yaw) * Vector3(input.x, 0, input.y)
 	if dir.length() > 1.0:
 		dir = dir.normalized()
@@ -219,7 +203,7 @@ func _process_move(delta: float) -> void:
 	var target_speed := WALK_SPEED
 	if is_gnome:
 		target_speed = GNOME_SPEED
-	elif Input.is_action_pressed("sprint"):
+	elif controls_enabled and Input.is_action_pressed("sprint"):
 		target_speed = SPRINT_SPEED
 
 	var on_floor := is_on_floor()
@@ -229,7 +213,6 @@ func _process_move(delta: float) -> void:
 	else:
 		_coyote = maxf(_coyote - delta, 0.0)
 		velocity.y -= GRAVITY * delta
-		# короткое нажатие = низкий прыжок
 		if velocity.y > 0.0 and not Input.is_action_pressed("jump"):
 			velocity.y -= GRAVITY * 0.8 * delta
 
@@ -242,12 +225,14 @@ func _process_move(delta: float) -> void:
 		velocity.y = GNOME_JUMP_VELOCITY if is_gnome else JUMP_VELOCITY
 		_jump_buffer = 0.0
 		_coyote = 0.0
-	elif Input.is_action_just_pressed("jump") and _coyote <= 0.0 and _can_double_jump and not is_gnome:
+	elif controls_enabled and Input.is_action_just_pressed("jump") and _coyote <= 0.0 and _can_double_jump and not is_gnome:
 		velocity.y = DOUBLE_JUMP_VELOCITY
 		_can_double_jump = false
 		_jump_buffer = 0.0
 
+	velocity += external_velocity
 	move_and_slide()
+	velocity -= Vector3(external_velocity.x, 0, external_velocity.z)
 
 	if dir.length() > 0.1:
 		_body.rotation.y = lerp_angle(_body.rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-12.0 * delta))
@@ -292,7 +277,6 @@ func _process_grind(delta: float) -> void:
 	var c := _rail.curve
 	var total := c.get_baked_length()
 	var tangent := _rail_tangent() * _grind_dir
-	# вниз по рельсе разгоняемся, вверх — тормозим
 	_grind_speed = clampf(_grind_speed - tangent.y * GRAVITY * 0.5 * delta + 2.0 * delta, GRIND_SPEED_MIN, GRIND_SPEED_MAX)
 	_grind_offset += _grind_dir * _grind_speed * delta
 
@@ -304,7 +288,7 @@ func _process_grind(delta: float) -> void:
 	velocity = tangent * _grind_speed
 	_body.rotation.y = atan2(-tangent.x, -tangent.z)
 
-	if Input.is_action_just_pressed("jump"):
+	if controls_enabled and Input.is_action_just_pressed("jump"):
 		_end_grind(tangent * _grind_speed + Vector3.UP * JUMP_VELOCITY)
 		_jump_buffer = 0.0
 
@@ -318,21 +302,35 @@ func _end_grind(v: Vector3) -> void:
 
 # ---------------------------------------------------------------- бой
 
-func _attack() -> void:
+func attack() -> void:
 	if is_gnome or _attack_cd > 0.0:
 		return
-	_attack_cd = 0.35
+	var dmg: int = COMBO_DAMAGE[_combo_index]
+	var finisher := _combo_index == 2
+	var reach := 0.85
+	if Game.weapon == "stick":
+		dmg += 1
+		reach = 1.15
+	_punch_shape.radius = reach
+	_punch_area.position = Vector3(0, 0, -0.5 - reach * 0.6)
+
+	model.punch(_combo_index)
 	_punch_fx_t = 0.15
+	_attack_cd = 0.4 if finisher else 0.22
+	_combo_index = (_combo_index + 1) % 3
+	_combo_timer = COMBO_WINDOW
+
 	var fwd := -_body.global_transform.basis.z
+	var knock := 1.8 if finisher else 1.0
 	for b in _punch_area.get_overlapping_bodies():
 		if b == self:
 			continue
 		if b is RigidBody3D:
-			(b as RigidBody3D).apply_central_impulse(fwd * 6.0 + Vector3.UP * 2.5)
-			add_ult(5.0)
+			(b as RigidBody3D).apply_central_impulse((fwd * 6.0 + Vector3.UP * 2.5) * knock)
+			add_ult(4.0)
 		elif b.has_method("take_hit"):
-			b.take_hit(fwd)
-			add_ult(20.0)
+			b.take_hit(fwd * knock, dmg)
+			add_ult(12.0)
 
 
 func take_damage(amount: float, from_dir: Vector3) -> void:
@@ -340,20 +338,37 @@ func take_damage(amount: float, from_dir: Vector3) -> void:
 		return
 	_hurt_cd = 0.8
 	hp -= amount
+	model.flash_hurt()
 	if grinding:
 		_end_grind(Vector3.ZERO)
-	velocity = Vector3(from_dir.x, 0, from_dir.z).normalized() * 8.0 + Vector3.UP * 5.0
+	var flat := Vector3(from_dir.x, 0, from_dir.z)
+	if flat.length() > 0.01:
+		velocity = flat.normalized() * 8.0 + Vector3.UP * 5.0
 	if hp <= 0.0:
-		message.emit("Тома упала... респаун")
+		message.emit("Тома упала... назад к чекпоинту")
+		died.emit()
 		respawn()
 
 
-func collect(value: int, golden: bool) -> void:
+func heal(amount: float) -> void:
+	hp = minf(hp + amount, max_hp)
+
+
+func collect(value: int, golden: bool, key := "") -> void:
 	if golden:
-		golden_bueno += 1
-		message.emit("ЗОЛОТОЙ BUENO!")
+		if Game.add_golden(key):
+			message.emit("ЗОЛОТОЙ BUENO!")
 	else:
-		bueno += value
+		Game.add_bueno(value)
+
+
+func set_weapon(w: String) -> void:
+	Game.set_weapon(w)
+	model.set_weapon(w)
+
+
+func set_checkpoint(p: Vector3) -> void:
+	spawn_point = p
 
 
 # ---------------------------------------------------------------- ульта «гном»
@@ -365,13 +380,13 @@ func add_ult(v: float) -> void:
 func _update_ult(delta: float) -> void:
 	if is_gnome:
 		gnome_timer -= delta
-		hp = minf(hp + 15.0 * delta, max_hp)
+		heal(15.0 * delta)
 		if gnome_timer <= 0.0:
 			_want_exit_gnome = true
 		if _want_exit_gnome:
 			_try_exit_gnome()
 	else:
-		ult = minf(ult + 4.0 * delta, 100.0)   # пассивный набор — для теста
+		ult = minf(ult + ult_passive * delta, 100.0)
 
 
 func _toggle_gnome() -> void:
@@ -391,6 +406,7 @@ func _toggle_gnome() -> void:
 	_capsule.height = 0.6
 	global_position.y -= FEET_NORMAL - FEET_GNOME
 	_body.scale = Vector3.ONE * 0.375
+	model.set_gnome(true)
 	message.emit("Тома стала гномом! Враги её не видят, HP лечится")
 
 
@@ -398,13 +414,13 @@ func _try_exit_gnome() -> void:
 	var up := FEET_NORMAL - FEET_GNOME
 	var params := PhysicsShapeQueryParameters3D.new()
 	var test_shape := CapsuleShape3D.new()
-	test_shape.radius = 0.17   # проверяем только потолок; от стен физика оттолкнёт сама
+	test_shape.radius = 0.17
 	test_shape.height = 1.6
 	params.shape = test_shape
 	params.transform = Transform3D(Basis(), global_position + Vector3(0, up + 0.05, 0))
 	params.exclude = [get_rid()]
 	if get_world_3d().direct_space_state.intersect_shape(params, 1).size() > 0:
-		return   # над головой что-то есть — остаёмся гномом, пока не выберемся
+		return
 	_force_exit_gnome()
 
 
@@ -417,6 +433,7 @@ func _force_exit_gnome() -> void:
 	_capsule.height = 1.6
 	global_position.y += FEET_NORMAL - FEET_GNOME
 	_body.scale = Vector3.ONE
+	model.set_gnome(false)
 
 
 func respawn() -> void:
