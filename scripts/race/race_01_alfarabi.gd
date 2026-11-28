@@ -5,6 +5,7 @@ extends Node3D
 const Util = preload("res://scripts/core/util.gd")
 const Car = preload("res://scripts/race/car.gd")
 const PauseScript = preload("res://scripts/ui/pause_menu.gd")
+const Radio = preload("res://scripts/audio/radio.gd")
 
 const LAPS := 2
 const ROAD_W := 14.0
@@ -15,6 +16,9 @@ var track_len := 1.0
 var player_car: CharacterBody3D
 var cars: Array = []
 var camera: Camera3D
+var radio: Node
+var _radio_lbl: Label
+var _radio_t := 0.0
 
 var _state := "countdown"   # countdown | race | done
 var _t := 3.5
@@ -35,6 +39,9 @@ func _ready() -> void:
 	_spawn_cars()
 	_build_hud()
 	add_child(PauseScript.new())
+	radio = Radio.new()
+	add_child(radio)
+	radio.now_playing.connect(_on_now_playing)
 	camera = Camera3D.new()
 	camera.top_level = true
 	camera.fov = 72.0
@@ -315,12 +322,35 @@ func _build_hud() -> void:
 	hs.outline_size = 5
 	hs.outline_color = Color.BLACK
 	hint.label_settings = hs
-	hint.text = "W/S — газ/тормоз   A/D — руль   Space — ручник (дрифт копит нитро)   Shift — нитро   R — на трассу   Esc — пауза"
+	hint.text = "W/S — газ/тормоз   A/D — руль   Space — ручник (дрифт копит нитро)   Shift — нитро   R — на трассу   N — след. трек   M — радио вкл/выкл   Esc — пауза"
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	hint.offset_left = 24
 	hint.offset_top = -36
 	layer.add_child(hint)
 	_lbl_msg.text = "Гонка 2 круга против таксистов. Приди первой!"
+
+	var rpanel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.05, 0.08, 0.75)
+	sb.set_corner_radius_all(14)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	rpanel.add_theme_stylebox_override("panel", sb)
+	rpanel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	rpanel.offset_left = -520
+	rpanel.offset_right = -24
+	rpanel.offset_top = 20
+	layer.add_child(rpanel)
+	_radio_lbl = Label.new()
+	var rs := LabelSettings.new()
+	rs.font_size = 20
+	rs.font_color = Color(0.506, 0.847, 0.816)
+	_radio_lbl.label_settings = rs
+	_radio_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_radio_lbl.text = "Радио включится на старте"
+	rpanel.add_child(_radio_lbl)
 
 
 # ---------------------------------------------------------------- цикл гонки
@@ -339,6 +369,7 @@ func _physics_process(delta: float) -> void:
 				_lbl_msg.text = ""
 				for c in cars:
 					c.controls_enabled = true
+				radio.start()
 		"race":
 			_race_time += delta
 			_rubber_band()
@@ -379,6 +410,11 @@ func _update_hud() -> void:
 		lap, LAPS, pos, cars.size(), int(absf(player_car.speed) * 3.6),
 		"%.1f с" % _race_time]
 	_nitro_bar.value = player_car.nitro
+
+
+func _on_now_playing(text: String) -> void:
+	if _radio_lbl:
+		_radio_lbl.text = text
 
 
 func _on_player_finished() -> void:

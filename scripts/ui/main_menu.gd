@@ -35,6 +35,7 @@ func _ready() -> void:
 	spacer.custom_minimum_size.y = 30
 	_main_box.add_child(spacer)
 	_main_box.add_child(_button("Играть — карта города", _open_phone))
+	_main_box.add_child(_button("Персонажи", func() -> void: Game.go_to("res://scenes/character_lineup.tscn")))
 	_main_box.add_child(_button("Тестовая локация (механики)", func() -> void: Game.go_to("res://scenes/test_level.tscn")))
 	_main_box.add_child(_button("Сбросить прогресс", _reset))
 	_main_box.add_child(_button("Выход", func() -> void: get_tree().quit()))
