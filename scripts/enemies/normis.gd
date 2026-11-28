@@ -29,6 +29,8 @@ var _body: Node3D
 
 func _ready() -> void:
 	add_to_group("enemies")
+	collision_layer = 2       # слой 2 — враги (камера сквозь них не упирается)
+	collision_mask = 1 | 2
 	_home = global_position
 
 	var cs := CollisionShape3D.new()

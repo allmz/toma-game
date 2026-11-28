@@ -34,6 +34,8 @@ var _bubble: Label3D
 
 func _ready() -> void:
 	add_to_group("bosses")
+	collision_layer = 2
+	collision_mask = 1 | 2
 	var cs := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.55

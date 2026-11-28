@@ -70,6 +70,7 @@ var _punch_fx_t := 0.0
 
 func _ready() -> void:
 	add_to_group("player")
+	collision_mask = 1 | 2
 	spawn_point = global_position
 	floor_max_angle = deg_to_rad(46.0)
 	floor_snap_length = 0.3
@@ -89,7 +90,7 @@ func _ready() -> void:
 
 	_punch_area = Area3D.new()
 	_punch_area.position = Vector3(0, 0, -0.9)
-	_punch_area.collision_mask = 1
+	_punch_area.collision_mask = 1 | 2
 	var pcs := CollisionShape3D.new()
 	_punch_shape = SphereShape3D.new()
 	_punch_shape.radius = 0.85
@@ -119,6 +120,7 @@ func _ready() -> void:
 	_spring = SpringArm3D.new()
 	_spring.spring_length = 6.0
 	_spring.margin = 0.2
+	_spring.collision_mask = 1
 	_spring.add_excluded_object(get_rid())
 	_cam_pivot.add_child(_spring)
 	camera = Camera3D.new()

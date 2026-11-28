@@ -80,8 +80,9 @@ func _setup_environment() -> void:
 	match environment_preset:
 		"sunset":
 			sm.sky_top_color = Color(0.35, 0.35, 0.75)
-			sm.sky_horizon_color = Color(1.0, 0.6, 0.4)
-			sm.ground_horizon_color = Color(1.0, 0.6, 0.4)
+			sm.sky_horizon_color = Color(0.95, 0.5, 0.35)
+			sm.ground_horizon_color = Color(0.95, 0.5, 0.35)
+			sm.sun_angle_max = 20.0
 			sm.ground_bottom_color = Color(0.25, 0.2, 0.25)
 			sun.rotation_degrees = Vector3(-18, -60, 0)
 			sun.light_color = Color(1.0, 0.75, 0.55)

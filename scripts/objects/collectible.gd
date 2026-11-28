@@ -18,7 +18,7 @@ func _ready() -> void:
 
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	var s := 1.8 if golden else 1.0
+	var s := 1.4 if golden else 0.7
 	bm.size = Vector3(0.9, 0.18, 0.35) * s
 	var m: StandardMaterial3D
 	if golden:

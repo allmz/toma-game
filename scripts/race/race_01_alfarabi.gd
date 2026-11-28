@@ -274,7 +274,7 @@ func _build_hud() -> void:
 
 	_nitro_bar = ProgressBar.new()
 	_nitro_bar.show_percentage = false
-	_nitro_bar.position = Vector2(24, 150)
+	_nitro_bar.position = Vector2(24, 182)
 	_nitro_bar.custom_minimum_size = Vector2(260, 18)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = Color(0.3, 0.7, 1.0)

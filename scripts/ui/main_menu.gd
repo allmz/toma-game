@@ -11,15 +11,15 @@ var _stats: Label
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var bg := ColorRect.new()
 	bg.color = Color(0.12, 0.1, 0.18)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 	var stripe := ColorRect.new()
 	stripe.color = Color(TIFFANY, 0.25)
-	stripe.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	stripe.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	stripe.offset_right = 640
 	add_child(stripe)
 
