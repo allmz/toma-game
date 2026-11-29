@@ -23,6 +23,7 @@ var completed := false
 var _movers: Array = []
 var _time := 0.0
 var _golden_index := 0
+var _mat_cache := {}
 
 
 func _ready() -> void:
@@ -122,7 +123,12 @@ func _setup_environment() -> void:
 	env.tonemap_exposure = 0.9
 	env.glow_enabled = true
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.25
+	env.adjustment_saturation = 1.15
+	env.ssao_enabled = true
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 1.5
+	env.ssil_enabled = true
+	env.glow_bloom = 0.05
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -131,11 +137,20 @@ func _setup_environment() -> void:
 
 # ================================================================ хелперы сборки
 
-func add_box(pos: Vector3, size: Vector3, color: Color, rot_deg := Vector3.ZERO, parent: Node = null) -> StaticBody3D:
+## color — Color или готовый Material (например, из tex_mat()).
+func add_box(pos: Vector3, size: Vector3, color, rot_deg := Vector3.ZERO, parent: Node = null) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.position = pos
 	body.rotation_degrees = rot_deg
-	body.add_child(Util.box(size, color))
+	if color is Material:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = size
+		bm.material = color
+		mi.mesh = bm
+		body.add_child(mi)
+	else:
+		body.add_child(Util.box(size, color))
 	var cs := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = size
@@ -143,6 +158,52 @@ func add_box(pos: Vector3, size: Vector3, color: Color, rot_deg := Vector3.ZERO,
 	body.add_child(cs)
 	(parent if parent else self).add_child(body)
 	return body
+
+
+## Материал с бесшовной текстурой в мировых координатах (подходит для любых коробок без UV).
+func tex_mat(png: String, tile_m := 2.0, tint := Color.WHITE, rough := 0.8) -> StandardMaterial3D:
+	var key := "%s|%s|%s" % [png, tile_m, tint]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load(png)
+	m.albedo_color = tint
+	m.roughness = rough
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE / tile_m
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_mat_cache[key] = m
+	return m
+
+
+## 3D-модель из assets/models/... с коробкой-коллизией. pos — точка на полу (низ модели),
+## size — габариты (по ним коллизия), rot_y — поворот в градусах.
+func add_prop(model: String, pos: Vector3, size: Vector3, rot_y := 0.0, collide := true) -> Node3D:
+	var path := model if model.begins_with("res://") else "res://assets/models/%s.glb" % model
+	var root: Node3D
+	if collide:
+		var body := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		var rotated := size
+		if absf(fmod(rot_y, 180.0)) > 45.0:
+			rotated = Vector3(size.z, size.y, size.x)
+		sh.size = rotated
+		cs.shape = sh
+		cs.position = Vector3(0, size.y / 2.0, 0)
+		body.add_child(cs)
+		root = body
+	else:
+		root = Node3D.new()
+	root.position = pos
+	add_child(root)
+	var scene: PackedScene = load(path)
+	if scene:
+		var inst := scene.instantiate()
+		inst.rotation_degrees.y = rot_y
+		root.add_child(inst)
+	return root
 
 
 func add_deco(mesh: Node3D, pos: Vector3, rot_deg := Vector3.ZERO) -> Node3D:
@@ -158,8 +219,9 @@ func add_sign(pos: Vector3, text: String, size := 72) -> Label3D:
 	return l
 
 
-func add_light(pos: Vector3, color := Color(1, 0.85, 0.65), energy := 2.0, rng := 12.0) -> OmniLight3D:
+func add_light(pos: Vector3, color := Color(1, 0.85, 0.65), energy := 2.0, rng := 12.0, shadows := false) -> OmniLight3D:
 	var l := OmniLight3D.new()
+	l.shadow_enabled = shadows
 	l.position = pos
 	l.light_color = color
 	l.light_energy = energy

@@ -21,7 +21,9 @@ var _soft_msg_cd := 0.0
 var _player: Node3D
 
 var _visual: Node3D
-var _mattress_mat: StandardMaterial3D
+var _soft_meshes: Array = []
+var _tired_overlay: StandardMaterial3D
+var _overlay_on := false
 var _eyes: Node3D
 var _mouth: MeshInstance3D
 
@@ -37,25 +39,47 @@ func _ready() -> void:
 
 	_visual = Node3D.new()
 	add_child(_visual)
-	_visual.add_child(Util.box(Vector3(4.2, 0.8, 6.2), Color(0.45, 0.28, 0.18), Vector3(0, 0.4, 0)))      # каркас
-	var mattress := Util.box(Vector3(4.0, 0.5, 6.0), Color(0.98, 0.9, 0.95), Vector3(0, 1.05, 0))
-	_mattress_mat = mattress.mesh.material
-	_visual.add_child(mattress)
-	_visual.add_child(Util.box(Vector3(4.05, 0.25, 3.6), Color(1.0, 0.55, 0.7), Vector3(0, 1.35, 1.1)))  # одеяло
-	_visual.add_child(Util.box(Vector3(1.5, 0.35, 0.9), Color(1, 1, 1), Vector3(-0.9, 1.45, -2.3)))      # подушки
-	_visual.add_child(Util.box(Vector3(1.5, 0.35, 0.9), Color(1, 1, 1), Vector3(0.9, 1.45, -2.3)))
-	_visual.add_child(Util.box(Vector3(4.4, 3.0, 0.35), Color(0.4, 0.24, 0.15), Vector3(0, 1.5, -3.2)))  # изголовье
+	_add_part("bed_frame", Vector3.ZERO)
+	var mattress := _add_part("bed_mattress", Vector3(0, 0.8, 0))
+	var blanket := _add_part("bed_blanket", Vector3(0, 1.3, 1.1))
+	_add_part("bed_pillow", Vector3(-0.95, 1.3, -2.3), 4.0)
+	_add_part("bed_pillow", Vector3(0.95, 1.3, -2.3), -4.0)
+	_add_part("bed_headboard", Vector3(0, 0, -3.2), 180.0)
+	_tired_overlay = StandardMaterial3D.new()
+	_tired_overlay.albedo_color = Color(1.0, 0.9, 0.2, 0.45)
+	_tired_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_tired_overlay.emission_enabled = true
+	_tired_overlay.emission = Color(1.0, 0.8, 0.2)
+	_tired_overlay.emission_energy_multiplier = 0.6
+	for part in [mattress, blanket]:
+		_collect_meshes(part, _soft_meshes)
 
 	_eyes = Node3D.new()
-	_eyes.position = Vector3(0, 2.2, -2.98)
+	_eyes.position = Vector3(0, 2.2, -2.78)
 	_visual.add_child(_eyes)
 	for x in [-0.8, 0.8]:
 		_eyes.add_child(Util.sphere(0.38, Color(1, 1, 1), Vector3(x, 0, 0)))
 		_eyes.add_child(Util.sphere(0.17, Color(0.05, 0.05, 0.05), Vector3(x, -0.05, 0.28)))
 	_eyes.visible = false
-	_mouth = Util.box(Vector3(1.4, 0.18, 0.05), Color(0.3, 0.05, 0.05), Vector3(0, 1.5, -2.99))
+	_mouth = Util.box(Vector3(1.4, 0.18, 0.05), Color(0.3, 0.05, 0.05), Vector3(0, 1.55, -2.77))
 	_mouth.visible = false
 	_visual.add_child(_mouth)
+
+
+func _add_part(name: String, pos: Vector3, rot_y := 0.0) -> Node3D:
+	var scene: PackedScene = load("res://assets/models/apartment/%s.glb" % name)
+	var inst: Node3D = scene.instantiate()
+	inst.position = pos
+	inst.rotation_degrees.y = rot_y
+	_visual.add_child(inst)
+	return inst
+
+
+func _collect_meshes(n: Node, out: Array) -> void:
+	if n is MeshInstance3D:
+		out.append(n)
+	for c in n.get_children():
+		_collect_meshes(c, out)
 
 
 func wake_up() -> void:
@@ -98,7 +122,11 @@ func _physics_process(delta: float) -> void:
 
 	# покачивание
 	_visual.position.y = absf(sin(Time.get_ticks_msec() * 0.006)) * (0.25 if state == State.SUCK else 0.08)
-	_mattress_mat.albedo_color = Color(1.0, 0.95, 0.35) if state == State.TIRED else Color(0.98, 0.9, 0.95)
+	var want := state == State.TIRED
+	if want != _overlay_on:
+		_overlay_on = want
+		for mi in _soft_meshes:
+			mi.material_overlay = _tired_overlay if want else null
 
 	match state:
 		State.INTRO:
