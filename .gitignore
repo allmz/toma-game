@@ -4,3 +4,7 @@
 *.translation
 export_presets.cfg
 .DS_Store
+
+# Godot: извлечённые при импорте текстуры персонажей (генерируются заново)
+assets/characters/*_*.jpg
+assets/characters/*_*.png
