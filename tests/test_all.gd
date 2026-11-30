@@ -40,45 +40,45 @@ func test_apartment() -> void:
 	var p = lvl.player
 	check("player on floor", p.is_on_floor(), p.global_position)
 	Input.action_press("move_forward"); await frames(40); Input.action_release("move_forward")
-	check("player walks", p.global_position.z < 1.0, p.global_position)
+	check("player walks", p.global_position.z < 1.4, p.global_position)
 	# cockroach fight in kitchen
 	var roach = null
 	for c in lvl.get_children():
 		if c.is_in_group("enemies"): roach = c; break
 	check("roach exists", roach != null)
 	# door -> keys
-	p.global_position = Vector3(28.6, 1.0, 0); await frames(10)
+	p.global_position = Vector3(2.5, 1.0, 10.3); await frames(10)
 	check("keys revealed", lvl._keys_revealed)
-	p.global_position = Vector3(3.4, 1.2, -7.3); await frames(10)
+	p.global_position = Vector3(1.32, 1.0, -2.0); await frames(10)
 	check("boss awake", lvl.boss.state != 0, lvl.boss.state)
 	# move far and idle: suction should pull
-	p.global_position = Vector3(0, 1.2, 7); p.velocity = Vector3.ZERO
+	p.global_position = Vector3(0, 1.0, 2.6); p.velocity = Vector3.ZERO
 	lvl.boss._set_state(lvl.boss.State.SUCK)
 	var z0 = p.global_position.z
 	await frames(40)
-	check("suction pulls toward bed", p.global_position.z < z0 - 1.0, p.global_position)
+	check("suction pulls toward bed", p.global_position.z < z0 - 0.5, p.global_position)
 	# pillows
 	lvl.boss._set_state(lvl.boss.State.PILLOWS)
-	p.global_position = Vector3(0, 1.2, 6); await frames(120)
+	p.global_position = Vector3(0, 1.0, 2.2); await frames(120)
 	var hp_after = p.hp
 	check("pillows/suction hurt", hp_after < 100.0, hp_after)
 	# fight: tired, punch
 	var hits := 0
 	while lvl.boss.hp > 0 and hits < 40:
 		lvl.boss._set_state(lvl.boss.State.TIRED)
-		p.global_position = Vector3(0, 1.0, -1.6); p.velocity = Vector3.ZERO
+		p.global_position = Vector3(0, 1.0, 0.55); p.velocity = Vector3.ZERO
 		p._body.rotation.y = 0.0
 		await frames(2)
 		p._attack_cd = 0
 		p.attack()
 		hits += 1
-		await frames(6)
+		await frames(14)
 	check("bed defeated by punches", lvl.boss.state == lvl.boss.State.DEAD, "hits=%d hp=%s" % [hits, lvl.boss.hp])
 	await frames(10)
 	check("door removed", not is_instance_valid(lvl._door) or lvl._door.is_queued_for_deletion())
-	p.global_position = Vector3(32, 1.2, 0); await frames(5)
+	p.global_position = Vector3(2.5, 1.0, 12.0); await frames(5)
 	Input.action_press("move_right") ; await frames(5); Input.action_release("move_right")
-	p.global_position = Vector3(38, 1.2, 0); await frames(10)
+	p.global_position = Vector3(3.5, 1.0, 13.8); await frames(10)
 	check("apartment completed", Game.completed.has("apartment"))
 
 func test_yard() -> void:
@@ -117,7 +117,7 @@ func test_yard() -> void:
 		p._attack_cd = 0
 		p.attack()
 		hits += 1
-		await frames(8)
+		await frames(14)
 	check("apashka defeated", is_instance_valid(lvl.boss) and lvl.boss.dead, "hits=%d" % hits)
 	await frames(5)
 	var stick = null

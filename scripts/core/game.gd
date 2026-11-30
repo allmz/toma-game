@@ -32,6 +32,7 @@ var completed := {}        # level_id -> true
 var weapon := ""           # "" (руки) | "stick" | ...
 var inventory: Array = ["Разряженная Вака на 10000"]
 var current_level := ""
+var high_quality := true       # SDFGI + объёмный туман; F9 — переключить (на слабом железе)
 
 
 func _ready() -> void:
@@ -177,3 +178,16 @@ func reset_progress() -> void:
 	weapon = ""
 	inventory = ["Разряженная Вака на 10000"]
 	save_game()
+
+
+func _input(event: InputEvent) -> void:
+	# F9 — переключить качество графики (глобальное освещение и объёмный туман)
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9:
+		high_quality = not high_quality
+		var scene := get_tree().current_scene
+		if scene:
+			for we in scene.find_children("*", "WorldEnvironment", true, false):
+				var env: Environment = we.environment
+				env.sdfgi_enabled = high_quality
+				env.volumetric_fog_enabled = high_quality
+				env.ssil_enabled = not high_quality

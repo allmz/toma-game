@@ -28,23 +28,28 @@ var _eyes: Node3D
 var _mouth: MeshInstance3D
 
 
+const GROW := 1.45            # проснувшись, кровать «раздувается» до босса
+var _scale := 1.0
+var _shape: BoxShape3D
+var _cs: CollisionShape3D
+
+
 func _ready() -> void:
 	add_to_group("bosses")
-	var cs := CollisionShape3D.new()
-	var sh := BoxShape3D.new()
-	sh.size = Vector3(4.2, 1.4, 6.2)
-	cs.shape = sh
-	cs.position = Vector3(0, 0.7, 0)
-	add_child(cs)
+	_cs = CollisionShape3D.new()
+	_shape = BoxShape3D.new()
+	_cs.shape = _shape
+	add_child(_cs)
+	_apply_size(1.0)
 
 	_visual = Node3D.new()
 	add_child(_visual)
 	_add_part("bed_frame", Vector3.ZERO)
-	var mattress := _add_part("bed_mattress", Vector3(0, 0.8, 0))
-	var blanket := _add_part("bed_blanket", Vector3(0, 1.3, 1.1))
-	_add_part("bed_pillow", Vector3(-0.95, 1.3, -2.3), 4.0)
-	_add_part("bed_pillow", Vector3(0.95, 1.3, -2.3), -4.0)
-	_add_part("bed_headboard", Vector3(0, 0, -3.2), 180.0)
+	var mattress := _add_part("bed_mattress", Vector3(0, 0.35, 0))
+	var blanket := _add_part("bed_blanket", Vector3(0, 0.56, 0.28))
+	_add_part("bed_pillow", Vector3(-0.42, 0.58, -0.78), 4.0)
+	_add_part("bed_pillow", Vector3(0.42, 0.58, -0.78), -4.0)
+	_add_part("bed_headboard", Vector3(0, 0, -1.1))
 	_tired_overlay = StandardMaterial3D.new()
 	_tired_overlay.albedo_color = Color(1.0, 0.9, 0.2, 0.45)
 	_tired_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -54,20 +59,30 @@ func _ready() -> void:
 	for part in [mattress, blanket]:
 		_collect_meshes(part, _soft_meshes)
 
+	# лицо на изголовье
 	_eyes = Node3D.new()
-	_eyes.position = Vector3(0, 2.2, -2.78)
+	_eyes.position = Vector3(0, 0.95, -1.0)
 	_visual.add_child(_eyes)
-	for x in [-0.8, 0.8]:
-		_eyes.add_child(Util.sphere(0.38, Color(1, 1, 1), Vector3(x, 0, 0)))
-		_eyes.add_child(Util.sphere(0.17, Color(0.05, 0.05, 0.05), Vector3(x, -0.05, 0.28)))
+	for x in [-0.32, 0.32]:
+		_eyes.add_child(Util.sphere(0.15, Color(1, 1, 1), Vector3(x, 0, 0)))
+		_eyes.add_child(Util.sphere(0.07, Color(0.05, 0.05, 0.05), Vector3(x, -0.02, 0.11)))
+		var brow := Util.box(Vector3(0.26, 0.04, 0.03), Color(0.25, 0.12, 0.08), Vector3(x, 0.17, 0.08))
+		brow.rotation_degrees.z = -18.0 if x < 0 else 18.0
+		_eyes.add_child(brow)
 	_eyes.visible = false
-	_mouth = Util.box(Vector3(1.4, 0.18, 0.05), Color(0.3, 0.05, 0.05), Vector3(0, 1.55, -2.77))
+	_mouth = Util.box(Vector3(0.55, 0.07, 0.03), Color(0.3, 0.05, 0.05), Vector3(0, 0.68, -0.98))
 	_mouth.visible = false
 	_visual.add_child(_mouth)
 
 
+func _apply_size(k: float) -> void:
+	_scale = k
+	_shape.size = Vector3(1.95, 0.65, 2.25) * k
+	_cs.position = Vector3(0, 0.325 * k, 0)
+
+
 func _add_part(name: String, pos: Vector3, rot_y := 0.0) -> Node3D:
-	var scene: PackedScene = load("res://assets/models/apartment/%s.glb" % name)
+	var scene: PackedScene = load("res://assets/models/apartment2/%s.glb" % name)
 	var inst: Node3D = scene.instantiate()
 	inst.position = pos
 	inst.rotation_degrees.y = rot_y
@@ -88,6 +103,9 @@ func wake_up() -> void:
 	_player = get_tree().get_first_node_in_group("player")
 	_eyes.visible = true
 	_mouth.visible = true
+	var tw := create_tween().set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_visual, "scale", Vector3.ONE * GROW, 1.2)
+	_apply_size(GROW)
 	_set_state(State.INTRO)
 	said.emit("КРОВАТЬ: Ещё пять минуточек... Никуда ты не пойдёшь!")
 
@@ -121,7 +139,7 @@ func _physics_process(delta: float) -> void:
 	_t -= delta
 
 	# покачивание
-	_visual.position.y = absf(sin(Time.get_ticks_msec() * 0.006)) * (0.25 if state == State.SUCK else 0.08)
+	_visual.position.y = absf(sin(Time.get_ticks_msec() * 0.006)) * (0.15 if state == State.SUCK else 0.05)
 	var want := state == State.TIRED
 	if want != _overlay_on:
 		_overlay_on = want
@@ -137,8 +155,8 @@ func _physics_process(delta: float) -> void:
 			to_bed.y = 0.0
 			var dist := to_bed.length()
 			if not _player.is_gnome:
-				_player.external_velocity += to_bed.normalized() * (7.0 if _angry() else 5.5)
-			if dist < 3.8:
+				_player.external_velocity += to_bed.normalized() * (4.6 if _angry() else 3.6)
+			if dist < 2.3:
 				_player.take_damage(15.0, -to_bed)
 				said.emit("«Ляг, полежи»... Тома еле вырвалась!")
 			if _t <= 0.0:
@@ -158,10 +176,10 @@ func _physics_process(delta: float) -> void:
 
 func _throw_pillow() -> void:
 	var p := Projectile.new()
-	var mesh := Util.box(Vector3(1.0, 0.3, 0.6), Color(1, 1, 1))
+	var mesh := Util.box(Vector3(0.6, 0.18, 0.4), Color(1, 0.97, 0.94))
 	p.mesh = mesh
 	p.damage = 10.0
-	var from := global_position + Vector3(0, 2.5, -1.0)
+	var from := global_position + Vector3(0, 1.6, -0.6)
 	var target: Vector3 = _player.global_position + Vector3(_player.velocity.x, 0, _player.velocity.z) * 0.6
 	var t := 1.1
 	p.fall_gravity = 12.0
@@ -178,8 +196,8 @@ func take_hit(_dir: Vector3, dmg := 1) -> void:
 		return
 	hp = maxf(hp - dmg, 0.0)
 	hp_changed.emit(hp)
-	_visual.scale = Vector3(1.08, 0.9, 1.08)
-	create_tween().tween_property(_visual, "scale", Vector3.ONE, 0.15)
+	_visual.scale = Vector3(1.08, 0.9, 1.08) * _scale
+	create_tween().tween_property(_visual, "scale", Vector3.ONE * _scale, 0.15)
 	if hp <= 0.0:
 		_die()
 	elif _angry() and hp + dmg > MAX_HP / 2.0:
@@ -191,6 +209,7 @@ func _die() -> void:
 	_eyes.visible = false
 	_mouth.visible = false
 	var tw := create_tween()
-	tw.tween_property(_visual, "scale", Vector3(1.1, 0.35, 1.1), 0.6)
+	tw.tween_property(_visual, "scale", Vector3(1.0, 0.45, 1.0), 0.6)
+	_apply_size(1.0)
 	said.emit("Кровать повержена. Тома встала с кровати!")
 	defeated.emit()

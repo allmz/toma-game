@@ -1,9 +1,13 @@
 extends Node3D
 ## Реальная 3D-модель девочки (Tripo → GLB со скелетом Mixamo и анимациями).
-## API совместим с girl_model.gd: set_motion / punch / flash_hurt / set_gnome / set_weapon,
-## поэтому player.gd и боссы могут использовать её без изменений.
+## API совместим с girl_model.gd: set_motion / punch / flash_hurt / set_gnome / set_weapon.
 ##
-## Узел ставится так, что ноги находятся на feet_y (у игрока origin в центре капсулы → -0.8).
+## Анимация в два слоя:
+##   1) базовый — AnimationPlayer (стойка / ходьба / бег / прыжок / цельные приёмы);
+##   2) накладной — «экшен» (удар, удар палкой, урон), который мы сами сэмплируем из клипа
+##      и накладываем поверх базового. Если Тома двигается — только на верх тела (ноги
+##      продолжают бежать → нет «скольжения по воздуху»), если стоит — на всё тело.
+## AnimationPlayer работает в ручном режиме: сначала advance(), потом наш оверлей.
 
 const MODELS := {
 	"toma": "res://assets/characters/toma.glb",
@@ -19,11 +23,7 @@ const HEIGHTS := {"toma": 1.80, "amina": 1.75, "aruzhan": 1.75, "symbat": 1.75}
 const LOOPING := ["idle", "walk", "run", "standing_relax", "swagger", "fold_arms", "dribble",
 	"dance_01", "dance_02", "dance_03", "dance_04", "sing_01", "sing_02", "flee_01", "cheer"]
 
-## Сколько секунд длится удар в бою (кусок клипа ускоряется под это время).
-const PUNCH_TIME := 0.45
-
-## Какой кусок клипа играть (доли длины): сам удар без долгого замаха/отхода.
-## Подобрано по раскадровке клипов Tripo.
+## Какой кусок клипа играть (доли длины) — сам удар без долгого замаха/отхода.
 const CLIP_WINDOWS := {
 	"box_01": [0.08, 0.5],
 	"box_02": [0.55, 1.0],
@@ -36,6 +36,13 @@ const CLIP_WINDOWS := {
 	"hit_to_head": [0.0, 0.8],
 }
 
+const PUNCH_TIME := 0.42
+const STICK_TIME := 0.48
+
+## Позы, из которых собираются удары палкой (клип, доля длины).
+const POSE_ARM_FORWARD := ["box_01", 0.29]   # рука выброшена вперёд на уровне плеч
+const POSE_ARM_UP := ["slash", 0.29]         # рука над головой
+
 var character := "toma"
 var target_height := 1.75
 var feet_y := -0.8
@@ -43,13 +50,11 @@ var feet_y := -0.8
 var anim: AnimationPlayer
 var skeleton: Skeleton3D
 var _inst: Node3D
-var _names := {}          # короткое имя ("run") → полное имя в библиотеке ("run.001")
+var _names := {}              # короткое имя → полное имя в библиотеке
 var _speed := 0.0
 var _on_floor := true
 var _vy := 0.0
-var _action := ""         # текущий одноразовый клип (удар, урон и т.д.)
-var _action_t := 0.0
-var _locked := ""         # клип, который держится до явной смены (поражение, танец)
+var _locked := ""
 var _air_t := 0.0
 var _flash := 0.0
 var _meshes: Array[MeshInstance3D] = []
@@ -57,6 +62,20 @@ var _hurt_mat: StandardMaterial3D
 var _weapon_holder: Node3D
 var _gnome_hat: Node3D
 var _base_scale := 1.0
+
+# накладной экшен
+var _ov_anim: Animation = null
+var _ov_from := 0.0
+var _ov_to := 0.0
+var _ov_t := 0.0
+var _ov_speed := 1.0
+var _ov_name := ""
+var _ov_weight := 0.0
+var _ov_full_body := true
+var _ov_tracks: Array = []    # [[track_idx, bone_idx, is_upper], ...] для текущего _ov_anim
+var _upper := {}              # bone_idx → true для верхней части тела
+var _hips := -1
+var _stick_anims: Array[Animation] = []
 
 
 func _init(who := "toma") -> void:
@@ -69,14 +88,15 @@ func _ready() -> void:
 	var scene: PackedScene = load(path)
 	_inst = scene.instantiate()
 	add_child(_inst)
-	# Модели Tripo смотрят в +Z, а игрок/враги — в -Z.
-	_inst.rotation.y = PI
+	_inst.rotation.y = PI      # модели Tripo смотрят в +Z, игрок/враги — в -Z
 	anim = _find(_inst, "AnimationPlayer") as AnimationPlayer
 	skeleton = _find(_inst, "Skeleton3D") as Skeleton3D
 	_collect_meshes(_inst)
 	_fit_height()
 	_setup_anims()
+	_setup_bones()
 	_setup_extras()
+	_build_stick_anims()
 	play_loop("idle")
 
 
@@ -98,7 +118,6 @@ func _collect_meshes(n: Node) -> void:
 
 
 func _fit_height() -> void:
-	# Габариты в позе привязки (вершины меша в пространстве узла _inst).
 	var lo := INF
 	var hi := -INF
 	var inv := _inst.global_transform.affine_inverse()
@@ -121,31 +140,39 @@ func _fit_height() -> void:
 func _setup_anims() -> void:
 	if anim == null:
 		return
+	var re := RegEx.create_from_string("_\\d{3}$")
 	for full in anim.get_animation_list():
-		# "box_01.001" (Godot превращает в "box_01_001") → "box_01"
 		var short := String(full).get_slice("/", String(full).get_slice_count("/") - 1)
-		short = short.get_slice(".", 0)
-		var re := RegEx.create_from_string("_\\d{3}$")
-		short = re.sub(short, "")
+		short = re.sub(short.get_slice(".", 0), "")
 		_names[short] = full
 		var a := anim.get_animation(full)
 		a.loop_mode = Animation.LOOP_LINEAR if short in LOOPING else Animation.LOOP_NONE
-	anim.playback_default_blend_time = 0.15
+	anim.playback_default_blend_time = 0.18
+	anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+
+
+func _setup_bones() -> void:
+	if skeleton == null:
+		return
+	_hips = skeleton.find_bone("mixamorig_Hips")
+	for i in skeleton.get_bone_count():
+		var n := skeleton.get_bone_name(i)
+		for key in ["Spine", "Neck", "Head", "Shoulder", "Arm", "Hand"]:
+			if n.contains(key):
+				_upper[i] = true
+				break
 
 
 func _setup_extras() -> void:
-	# Палка в правой руке.
 	_weapon_holder = Node3D.new()
 	if skeleton:
 		var ba := BoneAttachment3D.new()
 		ba.bone_name = "mixamorig_RightHand"
 		skeleton.add_child(ba)
 		ba.add_child(_weapon_holder)
-		# Компенсируем масштаб модели, чтобы палка была в метрах.
 		_weapon_holder.scale = Vector3.ONE / maxf(_base_scale, 0.001)
 	else:
 		add_child(_weapon_holder)
-	# Колпак гнома (видно только в ульте).
 	_gnome_hat = Node3D.new()
 	var cone := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
@@ -166,6 +193,69 @@ func _setup_extras() -> void:
 	_hurt_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
 
+# ---------------------------------------------------------------- удары палкой (собираем сами)
+
+## Снимок позы: bone_idx → Quaternion (локальное вращение кости) из клипа в момент frac.
+func _sample_pose(clip: String, frac: float) -> Dictionary:
+	var out := {}
+	if not _names.has(clip):
+		return out
+	var a: Animation = anim.get_animation(_names[clip])
+	var t := a.length * frac
+	for ti in a.get_track_count():
+		if a.track_get_type(ti) != Animation.TYPE_ROTATION_3D:
+			continue
+		var bone := skeleton.find_bone(String(a.track_get_path(ti).get_subname(0)))
+		if bone >= 0:
+			out[bone] = a.rotation_track_interpolate(ti, t)
+	return out
+
+
+func _twisted(pose: Dictionary, yaw_deg: float, bend_deg := 0.0) -> Dictionary:
+	## Поворот корпуса: делим угол между тремя позвонками (вокруг их оси Y = вдоль кости).
+	var p := pose.duplicate()
+	for bn in ["mixamorig_Spine", "mixamorig_Spine1", "mixamorig_Spine2"]:
+		var b := skeleton.find_bone(bn)
+		if b >= 0 and p.has(b):
+			var extra := Quaternion(Vector3.UP, deg_to_rad(yaw_deg / 3.0)) * Quaternion(Vector3.RIGHT, deg_to_rad(bend_deg / 3.0))
+			p[b] = (p[b] as Quaternion) * extra
+	return p
+
+
+func _make_anim(keys: Array, name: String) -> Animation:
+	## keys = [[time, pose_dict], ...]
+	var a := Animation.new()
+	a.resource_name = name
+	a.length = keys[keys.size() - 1][0]
+	var bones := {}
+	for k in keys:
+		for b in k[1].keys():
+			bones[b] = true
+	for b in bones.keys():
+		var ti := a.add_track(Animation.TYPE_ROTATION_3D)
+		a.track_set_path(ti, NodePath("Armature/Skeleton3D:" + skeleton.get_bone_name(b)))
+		for k in keys:
+			if k[1].has(b):
+				a.rotation_track_insert_key(ti, k[0], k[1][b])
+	return a
+
+
+func _build_stick_anims() -> void:
+	if skeleton == null or not _names.has(POSE_ARM_FORWARD[0]):
+		return
+	var fwd := _sample_pose(POSE_ARM_FORWARD[0], POSE_ARM_FORWARD[1])
+	var up := _sample_pose(POSE_ARM_UP[0], POSE_ARM_UP[1]) if _names.has(POSE_ARM_UP[0]) else fwd
+	# 1 — горизонтальный удар справа налево
+	_stick_anims.append(_make_anim([[0.0, _twisted(fwd, 70.0)], [0.16, _twisted(fwd, 10.0)],
+		[0.3, _twisted(fwd, -55.0)], [0.48, _twisted(fwd, -40.0)]], "stick_1"))
+	# 2 — обратный удар слева направо
+	_stick_anims.append(_make_anim([[0.0, _twisted(fwd, -60.0)], [0.16, _twisted(fwd, -5.0)],
+		[0.3, _twisted(fwd, 60.0)], [0.48, _twisted(fwd, 45.0)]], "stick_2"))
+	# 3 — добивающий сверху вниз с наклоном корпуса
+	_stick_anims.append(_make_anim([[0.0, _twisted(up, 20.0, -15.0)], [0.14, _twisted(up, 10.0, -10.0)],
+		[0.3, _twisted(fwd, -10.0, 35.0)], [0.55, _twisted(fwd, -10.0, 30.0)]], "stick_3"))
+
+
 # ---------------------------------------------------------------- API
 
 func has_anim(short: String) -> bool:
@@ -182,29 +272,39 @@ func play_loop(short: String, speed := 1.0) -> void:
 	if anim == null or not _names.has(short):
 		return
 	if anim.current_animation != _names[short]:
-		anim.play(_names[short], 0.18)
+		anim.play(_names[short])
 	anim.speed_scale = speed
 
 
-## Одноразовый клип (удар, получение урона, приём). duration > 0 — ускорить клип под это время.
+## Одноразовый экшен поверх базовой анимации. duration > 0 — уложить кусок клипа в это время.
 func play_action(short: String, duration := 0.0) -> void:
 	if anim == null or not _names.has(short):
 		return
-	var length := anim_length(short)
+	var a: Animation = anim.get_animation(_names[short])
 	var w: Array = CLIP_WINDOWS.get(short, [0.0, 1.0])
-	var from: float = length * w[0]
-	var span: float = length * (w[1] - w[0])
-	var sp := 1.0
-	if duration > 0.0 and span > 0.0:
-		sp = span / duration
-	_action = short
-	_action_t = span / sp
-	anim.play(_names[short], 0.06, 1.0)
-	anim.seek(from, true)
-	anim.speed_scale = sp
+	_start_overlay(a, a.length * w[0], a.length * w[1], duration, short)
 
 
-## Держать клип, пока не вызовут release() (поражение босса, танец на концерте).
+func _start_overlay(a: Animation, from: float, to: float, duration: float, label: String) -> void:
+	_ov_anim = a
+	_ov_from = from
+	_ov_to = to
+	_ov_t = from
+	_ov_speed = (to - from) / duration if duration > 0.0 else 1.0
+	_ov_name = label
+	_ov_tracks.clear()
+	for ti in a.get_track_count():
+		if a.track_get_type(ti) != Animation.TYPE_ROTATION_3D:
+			continue
+		var bone := skeleton.find_bone(String(a.track_get_path(ti).get_subname(0)))
+		if bone >= 0:
+			_ov_tracks.append([ti, bone, _upper.has(bone)])
+
+
+func is_acting() -> bool:
+	return _ov_anim != null
+
+
 func hold(short: String) -> void:
 	_locked = short
 	if anim and _names.has(short):
@@ -223,13 +323,14 @@ func set_motion(speed: float, on_floor: bool, vy: float) -> void:
 
 
 func punch(combo_index: int) -> void:
-	if _weapon_holder.get_child_count() > 0 and has_anim("slash"):
-		play_action("slash", PUNCH_TIME + 0.1)
+	if _weapon_holder.get_child_count() > 0 and _stick_anims.size() == 3:
+		var a := _stick_anims[combo_index % 3]
+		_start_overlay(a, 0.0, a.length, STICK_TIME * (1.25 if combo_index % 3 == 2 else 1.0), a.resource_name)
 		return
-	var clips := ["box_01", "box_02", "box_03"]
+	var clips := ["box_01", "box_03", "box_02"]
 	var c: String = clips[combo_index % 3]
 	if not has_anim(c):
-		for alt in ["box_01", "box_02", "box_03", "front_kick_01", "front_kick_02", "slash"]:
+		for alt in ["box_01", "box_02", "box_03", "front_kick_01", "front_kick_02"]:
 			if has_anim(alt):
 				c = alt
 				break
@@ -247,7 +348,7 @@ func flash_hurt() -> void:
 	_flash = 0.25
 	for c in ["hit_to_body_01", "hit_to_head"]:
 		if has_anim(c):
-			play_action(c, 0.5)
+			play_action(c, 0.45)
 			return
 
 
@@ -264,18 +365,39 @@ func set_weapon(w: String) -> void:
 	for c in _weapon_holder.get_children():
 		c.queue_free()
 	if w == "stick":
-		var mi := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.03
-		cm.bottom_radius = 0.035
-		cm.height = 0.9
-		mi.mesh = cm
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.5, 0.32, 0.15)
-		mi.material_override = m
-		mi.position = Vector3(0, 0.1, 0.3)
-		mi.rotation_degrees = Vector3(90, 0, 0)
-		_weapon_holder.add_child(mi)
+		_weapon_holder.add_child(_make_stick())
+
+
+func _make_stick() -> Node3D:
+	## Деревянная палка-бита: рукоять с обмоткой в кулаке, конец смотрит вперёд из кулака.
+	var root := Node3D.new()
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.55, 0.36, 0.2)
+	wood.roughness = 0.75
+	var tape := StandardMaterial3D.new()
+	tape.albedo_color = Color(0.12, 0.12, 0.14)
+	tape.roughness = 0.9
+	var shaft := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.045
+	cm.bottom_radius = 0.028
+	cm.height = 0.95
+	shaft.mesh = cm
+	shaft.material_override = wood
+	shaft.position = Vector3(0, 0.4, 0)
+	root.add_child(shaft)
+	var grip := MeshInstance3D.new()
+	var gm := CylinderMesh.new()
+	gm.top_radius = 0.033
+	gm.bottom_radius = 0.033
+	gm.height = 0.22
+	grip.mesh = gm
+	grip.material_override = tape
+	root.add_child(grip)
+	# Кость кисти Mixamo: Y — вдоль пальцев; палку разворачиваем поперёк ладони, из кулака вперёд.
+	root.rotation_degrees = Vector3(0, 0, -90)
+	root.position = Vector3(0.0, 0.08, 0.02)
+	return root
 
 
 # ---------------------------------------------------------------- логика анимаций
@@ -287,20 +409,20 @@ func _process(delta: float) -> void:
 			mi.material_overlay = _hurt_mat if _flash > 0.0 else null
 	if anim == null:
 		return
+	_update_base(delta)
+	anim.advance(delta)
+	_apply_overlay(delta)
+
+
+func _update_base(delta: float) -> void:
 	if _locked != "":
 		return
-	if _action != "":
-		_action_t -= delta
-		if _action_t > 0.0:
-			return
-		_action = ""
 	if not _on_floor:
 		_air_t += delta
 		if _air_t > 0.08 and has_anim("jump"):
 			var jl := anim_length("jump")
 			if anim.current_animation != _names["jump"]:
 				anim.play(_names["jump"], 0.1)
-				# прыжок начинается с подседа — пропускаем его, держим «полётную» часть
 				anim.seek(jl * 0.12, true)
 			anim.speed_scale = 0.9 if _vy > 0.0 else 0.5
 			if anim.current_animation_position > jl * 0.45:
@@ -308,8 +430,33 @@ func _process(delta: float) -> void:
 		return
 	_air_t = 0.0
 	if _speed > 3.5:
-		play_loop("run", clampf(_speed / 8.0, 0.8, 1.5))
+		play_loop("run", clampf(_speed / 6.5, 0.8, 1.5))
 	elif _speed > 0.3:
 		play_loop("walk", clampf(_speed / 2.0, 0.8, 1.6))
 	else:
 		play_loop("idle")
+
+
+func _apply_overlay(delta: float) -> void:
+	if _ov_anim == null:
+		_ov_weight = 0.0
+		return
+	_ov_t += delta * _ov_speed
+	var span := maxf(_ov_to - _ov_from, 0.001)
+	var k := (_ov_t - _ov_from) / span
+	if k >= 1.0:
+		_ov_anim = null
+		return
+	# плавный вход/выход экшена
+	_ov_weight = clampf(minf(k / 0.12, (1.0 - k) / 0.2), 0.0, 1.0)
+	_ov_full_body = _on_floor and _speed < 1.2
+	for tr in _ov_tracks:
+		var is_upper: bool = tr[2]
+		if not is_upper and not _ov_full_body:
+			continue
+		var bone: int = tr[1]
+		if bone == _hips and not _ov_full_body:
+			continue
+		var q := _ov_anim.rotation_track_interpolate(tr[0], _ov_t)
+		var cur := skeleton.get_bone_pose_rotation(bone)
+		skeleton.set_bone_pose_rotation(bone, cur.slerp(q, _ov_weight))

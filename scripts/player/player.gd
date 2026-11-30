@@ -8,14 +8,14 @@ signal died
 const TomaModel = preload("res://scripts/player/toma_model.gd")
 const RiggedCharacter = preload("res://scripts/characters/rigged_character.gd")
 
-const WALK_SPEED := 7.0
-const SPRINT_SPEED := 11.0
-const GNOME_SPEED := 9.0
+const WALK_SPEED := 5.8
+const SPRINT_SPEED := 8.8
+const GNOME_SPEED := 7.0
 const GROUND_ACCEL := 45.0
 const AIR_ACCEL := 18.0
 const GRAVITY := 28.0
-const JUMP_VELOCITY := 11.0
-const DOUBLE_JUMP_VELOCITY := 9.5
+const JUMP_VELOCITY := 9.6
+const DOUBLE_JUMP_VELOCITY := 8.6
 const GNOME_JUMP_VELOCITY := 7.5
 const COYOTE_TIME := 0.12
 const JUMP_BUFFER := 0.12
@@ -25,7 +25,11 @@ const FEET_NORMAL := 0.8
 const FEET_GNOME := 0.3
 const GNOME_DURATION := 8.0
 const MOUSE_SENS := 0.0025
-const COMBO_WINDOW := 0.55
+const COMBO_WINDOW := 0.75
+const HIT_DELAY := 0.13          # удар засчитывается в момент «попадания» анимации
+const ATTACK_SLOW := 0.35        # насколько замедляемся во время удара на земле
+const CAM_DIST := 3.3
+const AIM_RADIUS := 3.2
 const COMBO_DAMAGE := [1, 1, 2]
 
 var spawn_point := Vector3.ZERO
@@ -47,6 +51,10 @@ var _attack_cd := 0.0
 var _hurt_cd := 0.0
 var _combo_index := 0
 var _combo_timer := 0.0
+var _attack_t := 0.0            # сколько ещё длится текущий удар (для замедления)
+var _pending_hit := -1.0        # таймер до засчитывания удара
+var _pending_dmg := 1
+var _pending_knock := 1.0
 
 var _rail: Path3D = null
 var _grind_offset := 0.0
@@ -122,13 +130,17 @@ func _ready() -> void:
 	add_child(_cam_pivot)
 	_cam_pivot.global_position = global_position + Vector3(0, 0.9, 0)
 	_spring = SpringArm3D.new()
-	_spring.spring_length = 6.0
+	_spring.spring_length = CAM_DIST
 	_spring.margin = 0.2
 	_spring.collision_mask = 1
 	_spring.add_excluded_object(get_rid())
 	_cam_pivot.add_child(_spring)
 	camera = Camera3D.new()
-	camera.fov = 70.0
+	camera.fov = 64.0
+	camera.h_offset = 0.35          # камера чуть из-за плеча — Тома не загораживает обзор
+	var cam_shape := SphereShape3D.new()
+	cam_shape.radius = 0.18
+	_spring.shape = cam_shape
 	_spring.add_child(camera)
 	camera.current = true
 
@@ -150,6 +162,11 @@ func _physics_process(delta: float) -> void:
 	_combo_timer = maxf(_combo_timer - delta, 0.0)
 	if _combo_timer <= 0.0:
 		_combo_index = 0
+	_attack_t = maxf(_attack_t - delta, 0.0)
+	if _pending_hit >= 0.0:
+		_pending_hit -= delta
+		if _pending_hit < 0.0:
+			_resolve_hit()
 
 	if controls_enabled and Input.is_action_just_pressed("jump"):
 		_jump_buffer = JUMP_BUFFER
@@ -180,10 +197,10 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	var target := global_position + Vector3(0, 0.4 if is_gnome else 0.9, 0)
+	var target := global_position + Vector3(0, 0.35 if is_gnome else 0.75, 0)
 	_cam_pivot.global_position = _cam_pivot.global_position.lerp(target, 1.0 - exp(-15.0 * delta))
 	_cam_pivot.rotation = Vector3(cam_pitch, cam_yaw, 0)
-	_spring.spring_length = lerpf(_spring.spring_length, 3.0 if is_gnome else 6.0, 1.0 - exp(-5.0 * delta))
+	_spring.spring_length = lerpf(_spring.spring_length, 2.2 if is_gnome else CAM_DIST, 1.0 - exp(-5.0 * delta))
 
 	if _punch_fx_t > 0.0:
 		_punch_fx_t -= delta
@@ -222,6 +239,8 @@ func _process_move(delta: float) -> void:
 		if velocity.y > 0.0 and not Input.is_action_pressed("jump"):
 			velocity.y -= GRAVITY * 0.8 * delta
 
+	if _attack_t > 0.0 and on_floor:
+		target_speed *= ATTACK_SLOW
 	var accel := GROUND_ACCEL if on_floor else AIR_ACCEL
 	var hv := Vector3(velocity.x, 0, velocity.z).move_toward(dir * target_speed, accel * delta)
 	velocity.x = hv.x
@@ -242,7 +261,7 @@ func _process_move(delta: float) -> void:
 	move_and_slide()
 	velocity -= Vector3(external_velocity.x, 0, external_velocity.z)
 
-	if dir.length() > 0.1:
+	if dir.length() > 0.1 and _attack_t <= 0.0:
 		_body.rotation.y = lerp_angle(_body.rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-12.0 * delta))
 
 
@@ -318,27 +337,69 @@ func attack() -> void:
 	var reach := 0.85
 	if Game.weapon == "stick":
 		dmg += 1
-		reach = 1.15
+		reach = 1.25
 	_punch_shape.radius = reach
-	_punch_area.position = Vector3(0, 0, -0.5 - reach * 0.6)
+	_punch_area.position = Vector3(0, 0.1, -0.45 - reach * 0.6)
 
+	_aim_at_nearest_enemy()
 	model.punch(_combo_index)
-	_punch_fx_t = 0.15
-	_attack_cd = 0.4 if finisher else 0.22
+	_attack_cd = 0.42 if finisher else 0.28
+	_attack_t = 0.45 if finisher else 0.32
 	_combo_index = (_combo_index + 1) % 3
 	_combo_timer = COMBO_WINDOW
+	_pending_hit = HIT_DELAY
+	_pending_dmg = dmg
+	_pending_knock = 1.8 if finisher else 1.0
+	# маленький рывок вперёд, как в action-играх
+	if is_on_floor():
+		var fwd := -_body.global_transform.basis.z
+		velocity.x += fwd.x * 2.5
+		velocity.z += fwd.z * 2.5
 
+
+func _aim_at_nearest_enemy() -> void:
+	## Автонаведение: разворачиваемся к ближайшему врагу перед ударом.
+	var best: Node3D = null
+	var best_d := AIM_RADIUS
+	for e in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("bosses"):
+		var n := e as Node3D
+		if n == null or not n.is_inside_tree():
+			continue
+		var d := n.global_position - global_position
+		d.y = 0.0
+		if d.length() < best_d:
+			best_d = d.length()
+			best = n
+	if best:
+		var d2 := best.global_position - global_position
+		_body.rotation.y = atan2(-d2.x, -d2.z)
+
+
+func _resolve_hit() -> void:
+	_punch_fx_t = 0.15
 	var fwd := -_body.global_transform.basis.z
-	var knock := 1.8 if finisher else 1.0
+	var knock := _pending_knock
+	var hit_any := false
 	for b in _punch_area.get_overlapping_bodies():
 		if b == self:
 			continue
 		if b is RigidBody3D:
 			(b as RigidBody3D).apply_central_impulse((fwd * 6.0 + Vector3.UP * 2.5) * knock)
 			add_ult(4.0)
+			hit_any = true
 		elif b.has_method("take_hit"):
-			b.take_hit(fwd * knock, dmg)
+			b.take_hit(fwd * knock, _pending_dmg)
 			add_ult(12.0)
+			hit_any = true
+	if hit_any:
+		_hitstop(0.06 if knock < 1.5 else 0.1)
+
+
+func _hitstop(t: float) -> void:
+	## «Стоп-кадр» при попадании — удар ощущается тяжелее.
+	Engine.time_scale = 0.05
+	await get_tree().create_timer(t, true, false, true).timeout
+	Engine.time_scale = 1.0
 
 
 func take_damage(amount: float, from_dir: Vector3) -> void:

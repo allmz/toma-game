@@ -18,7 +18,7 @@ func _ready() -> void:
 
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	var s := 1.4 if golden else 0.7
+	var s := 0.8 if golden else 0.45
 	bm.size = Vector3(0.9, 0.18, 0.35) * s
 	var m: StandardMaterial3D
 	if golden:
@@ -45,7 +45,7 @@ func _ready() -> void:
 
 	var cs := CollisionShape3D.new()
 	var sphere := SphereShape3D.new()
-	sphere.radius = 0.7 * s
+	sphere.radius = 0.75 if golden else 0.55
 	cs.shape = sphere
 	add_child(cs)
 

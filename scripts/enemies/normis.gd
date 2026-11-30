@@ -13,6 +13,7 @@ var hp := 3
 var label_text := "нормис"
 var base_color := Color(0.85, 0.32, 0.3)
 var chase_radius := 12.0
+var _calm := 2.0          # первые секунды уровня враги не нападают
 var speed_chase := 3.8
 var damage := 10.0
 var drop_bueno := 3
@@ -41,15 +42,56 @@ func _ready() -> void:
 	add_child(cs)
 
 	_body = Node3D.new()
-	_body.scale = Vector3.ONE * size
 	add_child(_body)
+	if size < 0.7 and ResourceLoader.exists("res://assets/models/enemies/cockroach.glb"):
+		_build_roach(cap.height)
+		return
+	_body.scale = Vector3.ONE * size
 	var torso := Util.capsule(0.4, 1.7, base_color)
 	_mat = torso.mesh.material
 	_body.add_child(torso)
 	_body.add_child(Util.box(Vector3(0.6, 0.12, 0.7), Color(0.1, 0.1, 0.1), Vector3(0, 0.85, -0.12)))   # кепка
 	for x in [-0.12, 0.12]:
 		_body.add_child(Util.sphere(0.05, Color(0.05, 0.05, 0.05), Vector3(x, 0.5, -0.37)))
-	add_child(Util.label3d(label_text, Vector3(0, 1.45 * size + 0.2, 0), 44))
+	if label_text != "":
+		add_child(Util.label3d(label_text, Vector3(0, 1.45 * size + 0.2, 0), 44))
+
+
+var _legs: Array = []
+var _antennae: Array = []
+var _roach := false
+var _anim_t := 0.0
+
+
+func _build_roach(height: float) -> void:
+	_roach = true
+	var inst: Node3D = load("res://assets/models/enemies/cockroach.glb").instantiate()
+	inst.scale = Vector3.ONE * 1.1
+	inst.rotation.y = PI
+	inst.position.y = -height / 2.0
+	_body.add_child(inst)
+	_mat = StandardMaterial3D.new()   # для вспышки при ударе — через overlay
+	_mat.albedo_color = Color(1, 1, 1, 0.0)
+	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for n in inst.find_children("*", "Node3D", true, false):
+		if n.name.begins_with("leg_"):
+			_legs.append(n)
+		elif n.name.begins_with("antenna_"):
+			_antennae.append(n)
+		if n is MeshInstance3D:
+			(n as MeshInstance3D).material_overlay = _mat
+
+
+func _animate_roach(delta: float) -> void:
+	var moving := Vector2(velocity.x, velocity.z).length() > 0.3
+	_anim_t += delta * (22.0 if moving else 4.0)
+	for i in _legs.size():
+		var leg: Node3D = _legs[i]
+		leg.rotation.x = sin(_anim_t + i * 2.1) * (0.6 if moving else 0.08)
+	for i in _antennae.size():
+		(_antennae[i] as Node3D).rotation.z = sin(_anim_t * 0.7 + i) * 0.25
+	_body.position.y = absf(sin(_anim_t)) * (0.02 if moving else 0.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -57,7 +99,11 @@ func _physics_process(delta: float) -> void:
 		_player = get_tree().get_first_node_in_group("player")
 	_attack_cd -= delta
 	_stun -= delta
-	if _flash > 0.0:
+	if _roach:
+		_animate_roach(delta)
+		_flash = maxf(_flash - delta, 0.0)
+		_mat.albedo_color = Color(1, 1, 1, 0.8 if _flash > 0.0 else 0.0)
+	elif _flash > 0.0:
 		_flash -= delta
 		_mat.albedo_color = Color(1, 1, 1)
 	else:
@@ -66,9 +112,10 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
 
+	_calm = maxf(_calm - delta, 0.0)
 	var target := _home
 	var chasing := false
-	if _player and not _player.is_gnome and global_position.distance_to(_player.global_position) < chase_radius:
+	if _calm <= 0.0 and _player and not _player.is_gnome and global_position.distance_to(_player.global_position) < chase_radius:
 		target = _player.global_position
 		chasing = true
 

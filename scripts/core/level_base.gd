@@ -73,62 +73,77 @@ func complete_level(text := "УРОВЕНЬ ПРОЙДЕН!") -> void:
 # ================================================================ окружение
 
 func _setup_environment() -> void:
+	## Освещение: всегда яркий ясный день (ночь — только в гонках, там своё окружение).
+	## indoor — солнце светит в окна, остальное делает глобальное освещение (SDFGI) и туман-лучи.
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
-	var sun := DirectionalLight3D.new()
-	sun.shadow_enabled = true
-	match environment_preset:
-		"sunset":
-			sm.sky_top_color = Color(0.35, 0.35, 0.75)
-			sm.sky_horizon_color = Color(0.95, 0.5, 0.35)
-			sm.ground_horizon_color = Color(0.95, 0.5, 0.35)
-			sm.sun_angle_max = 20.0
-			sm.ground_bottom_color = Color(0.25, 0.2, 0.25)
-			sun.rotation_degrees = Vector3(-18, -60, 0)
-			sun.light_color = Color(1.0, 0.75, 0.55)
-			sun.light_energy = 1.0
-			env.ambient_light_energy = 0.45
-		"indoor":
-			sm.sky_top_color = Color(0.2, 0.2, 0.35)
-			sm.sky_horizon_color = Color(0.5, 0.4, 0.5)
-			sm.ground_horizon_color = Color(0.5, 0.4, 0.5)
-			sm.ground_bottom_color = Color(0.1, 0.1, 0.12)
-			sun.rotation_degrees = Vector3(-40, 30, 0)
-			sun.light_color = Color(1.0, 0.85, 0.7)
-			sun.light_energy = 0.5
-			env.ambient_light_energy = 0.55
-		"night":
-			sm.sky_top_color = Color(0.03, 0.03, 0.1)
-			sm.sky_horizon_color = Color(0.15, 0.1, 0.3)
-			sm.ground_horizon_color = Color(0.15, 0.1, 0.3)
-			sm.ground_bottom_color = Color(0.02, 0.02, 0.05)
-			sun.rotation_degrees = Vector3(-50, -30, 0)
-			sun.light_color = Color(0.6, 0.65, 1.0)
-			sun.light_energy = 0.35
-			env.ambient_light_energy = 0.5
-		_:
-			sm.sky_top_color = Color(0.3, 0.55, 1.0)
-			sm.sky_horizon_color = Color(0.75, 0.88, 1.0)
-			sm.ground_horizon_color = Color(0.75, 0.88, 1.0)
-			sm.ground_bottom_color = Color(0.35, 0.5, 0.35)
-			sun.rotation_degrees = Vector3(-55, -35, 0)
-			sun.light_energy = 0.9
-			env.ambient_light_energy = 0.35
+	sm.sky_top_color = Color(0.32, 0.58, 0.95)
+	sm.sky_horizon_color = Color(0.72, 0.84, 0.97)
+	sm.ground_horizon_color = Color(0.72, 0.84, 0.97)
+	sm.ground_bottom_color = Color(0.42, 0.45, 0.42)
+	sm.sun_angle_max = 8.0
+	sm.sky_energy_multiplier = 1.0
 	sky.sky_material = sm
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.9
-	env.glow_enabled = true
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+
+	var sun := DirectionalLight3D.new()
+	sun.shadow_enabled = true
+	sun.shadow_blur = 1.5
+	sun.light_angular_distance = 0.6
+	sun.light_color = Color(1.0, 0.96, 0.9)
+	sun.directional_shadow_max_distance = 60.0
+	var indoor := environment_preset == "indoor"
+	if indoor:
+		sun.rotation_degrees = Vector3(-32, -55, 0)   # низкое солнце — длинные пятна света от окон
+		sun.light_energy = 3.6
+		env.ambient_light_energy = 0.55
+		sun.light_volumetric_fog_energy = 2.5
+	else:
+		sun.rotation_degrees = Vector3(-50, -40, 0)
+		sun.light_energy = 1.6
+		env.ambient_light_energy = 0.75
+		sun.light_volumetric_fog_energy = 0.6
+
+	# тонемаппинг: AgX (Godot 4.4+) — мягкие светлые, сочные цвета
+	env.tonemap_mode = 4 if Engine.get_version_info().minor >= 4 else Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.3 if indoor else 1.05
+	env.tonemap_white = 6.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.15
+	env.adjustment_saturation = 1.18
+	env.adjustment_contrast = 1.06
+	env.glow_enabled = true
+	env.glow_intensity = 0.6
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.2
 	env.ssao_enabled = true
-	env.ssao_radius = 1.2
-	env.ssao_intensity = 1.5
-	env.ssil_enabled = true
-	env.glow_bloom = 0.05
+	env.ssao_radius = 0.9
+	env.ssao_intensity = 1.6
+	env.ssao_power = 1.4
+	if Game.high_quality:
+		env.sdfgi_enabled = true
+		env.sdfgi_use_occlusion = true
+		env.sdfgi_min_cell_size = 0.08 if indoor else 0.2
+		env.sdfgi_cascades = 4 if indoor else 6
+		env.sdfgi_energy = 1.7 if indoor else 1.0
+		env.sdfgi_bounce_feedback = 0.6
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_density = 0.012 if indoor else 0.003
+		env.volumetric_fog_albedo = Color(1, 0.98, 0.95)
+		env.volumetric_fog_gi_inject = 0.6
+		env.volumetric_fog_anisotropy = 0.55
+		env.volumetric_fog_length = 40.0
+	else:
+		env.ssil_enabled = true
+		env.ambient_light_energy *= 1.6
+	if not indoor:
+		env.fog_enabled = true
+		env.fog_light_color = Color(0.75, 0.85, 0.97)
+		env.fog_density = 0.0025
+		env.fog_sky_affect = 0.3
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -167,6 +182,11 @@ func tex_mat(png: String, tile_m := 2.0, tint := Color.WHITE, rough := 0.8) -> S
 		return _mat_cache[key]
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = load(png)
+	var nrm := png.replace("_albedo.png", "_normal.png")
+	if nrm != png and ResourceLoader.exists(nrm):
+		m.normal_enabled = true
+		m.normal_texture = load(nrm)
+		m.normal_scale = 0.8
 	m.albedo_color = tint
 	m.roughness = rough
 	m.uv1_triplanar = true
@@ -258,6 +278,8 @@ func add_normis(pos: Vector3, label := "нормис", color := Color(0.85, 0.32
 	if size < 0.7:
 		e.hp = 1
 		e.damage = 5.0
+		e.chase_radius = 4.0
+		e.speed_chase = 2.8
 		e.drop_bueno = 1
 		e.speed_chase = 5.0
 	add_child(e)
