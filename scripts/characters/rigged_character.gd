@@ -14,14 +14,16 @@ const MODELS := {
 	"amina": "res://assets/characters/amina.glb",
 	"aruzhan": "res://assets/characters/aruzhan.glb",
 	"symbat": "res://assets/characters/symbat.glb",
+	"patsan": "res://assets/characters/patsan.glb",
+	"apashka": "res://assets/characters/apashka.glb",
 }
 
 ## Рост в метрах. Тома — самая высокая.
-const HEIGHTS := {"toma": 1.80, "amina": 1.75, "aruzhan": 1.75, "symbat": 1.75}
+const HEIGHTS := {"toma": 1.80, "amina": 1.75, "aruzhan": 1.75, "symbat": 1.75, "patsan": 1.78, "apashka": 1.58}
 
 ## Анимации, которые крутятся по кругу.
 const LOOPING := ["idle", "walk", "run", "standing_relax", "swagger", "fold_arms", "dribble",
-	"dance_01", "dance_02", "dance_03", "dance_04", "sing_01", "sing_02", "flee_01", "cheer"]
+	"dance_01", "dance_02", "dance_03", "dance_04", "sing_01", "sing_02", "flee_01", "cheer", "squat"]
 
 ## Какой кусок клипа играть (доли длины) — сам удар без долгого замаха/отхода.
 const CLIP_WINDOWS := {
@@ -34,6 +36,8 @@ const CLIP_WINDOWS := {
 	"flip": [0.28, 0.72],
 	"hit_to_body_01": [0.0, 0.8],
 	"hit_to_head": [0.0, 0.8],
+	"throw": [0.05, 0.42],
+	"squat": [0.25, 1.0],
 }
 
 const PUNCH_TIME := 0.42
@@ -44,6 +48,7 @@ const POSE_ARM_FORWARD := ["box_01", 0.29]   # рука выброшена вп�
 const POSE_ARM_UP := ["slash", 0.29]         # рука над головой
 
 var character := "toma"
+var idle_name := "idle"       # что играть стоя (у пацанов — «на кортах»)
 var target_height := 1.75
 var feet_y := -0.8
 
@@ -152,6 +157,12 @@ func _setup_anims() -> void:
 	for full in anim.get_animation_list():
 		var short := String(full).get_slice("/", String(full).get_slice_count("/") - 1)
 		short = re.sub(short.get_slice(".", 0), "")
+		# AI-анимации Tripo называются текстом промпта — даём им короткие имена
+		var low := short.to_lower()
+		if low.contains("squat"):
+			short = "squat"
+		elif low.contains("slipper") or low.contains("throw"):
+			short = "throw"
 		_names[short] = full
 		var a := anim.get_animation(full)
 		a.loop_mode = Animation.LOOP_LINEAR if short in LOOPING else Animation.LOOP_NONE
@@ -379,6 +390,31 @@ func double_jump() -> void:
 		play_action("flip", 0.5)
 
 
+## Прикрепить предмет к правой кисти (тапок апашки и т.п.). Координаты — в метрах.
+func attach_to_hand(n: Node3D) -> void:
+	if skeleton == null:
+		add_child(n)
+		return
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = "mixamorig_RightHand"
+	skeleton.add_child(ba)
+	var holder := Node3D.new()
+	holder.scale = Vector3.ONE / maxf(_base_scale, 0.001)
+	ba.add_child(holder)
+	holder.add_child(n)
+
+
+## Падение/поражение: доиграть клип до конца и замереть.
+func play_death() -> void:
+	for c in ["defeat", "defeat_02"]:
+		if has_anim(c):
+			_ov_anim = null
+			_locked = c
+			anim.play(_names[c], 0.15)
+			anim.speed_scale = 1.0
+			return
+
+
 func set_gnome(on: bool) -> void:
 	_gnome_hat.visible = on
 
@@ -552,7 +588,7 @@ func _update_base(delta: float) -> void:
 	elif _speed > 0.3:
 		play_loop("walk", clampf(_speed / 2.0, 0.8, 1.6))
 	else:
-		play_loop("idle")
+		play_loop(idle_name if has_anim(idle_name) else "idle")
 
 
 func _apply_overlay(delta: float) -> void:

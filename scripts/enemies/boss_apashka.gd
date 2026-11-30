@@ -11,6 +11,8 @@ const Util = preload("res://scripts/core/util.gd")
 const Projectile = preload("res://scripts/objects/projectile.gd")
 const Puppet = preload("res://scripts/characters/puppet.gd")
 const MODEL := "res://assets/models/people/apashka.glb"
+const RiggedCharacter = preload("res://scripts/characters/rigged_character.gd")
+const TRIPO := "res://assets/characters/apashka.glb"
 
 const MAX_HP := 10.0
 const GRAVITY := 28.0
@@ -33,6 +35,7 @@ var _body: Node3D
 var _dress_mat: StandardMaterial3D
 var _bubble: Label3D
 var _puppet: Node3D
+var _rig: Node3D
 var _slap_t := -1.0
 
 
@@ -49,7 +52,15 @@ func _ready() -> void:
 
 	_body = Node3D.new()
 	add_child(_body)
-	if ResourceLoader.exists(MODEL):
+	if ResourceLoader.exists(TRIPO):
+		_rig = RiggedCharacter.new("apashka")
+		_rig.feet_y = -cap.height / 2.0
+		_body.add_child(_rig)
+		var slipper := Util.box(Vector3(0.1, 0.035, 0.26), Color(0.18, 0.5, 0.92))
+		slipper.rotation_degrees = Vector3(0, 0, 90)
+		slipper.position = Vector3(0.0, 0.09, 0.03)
+		_rig.attach_to_hand(slipper)
+	elif ResourceLoader.exists(MODEL):
 		_puppet = Puppet.new(MODEL, -cap.height / 2.0)
 		_puppet.old_lady = true
 		_puppet.walk_rate = 3.2
@@ -91,6 +102,8 @@ func _physics_process(delta: float) -> void:
 		_dress_mat.albedo_color = Color(1, 1, 1) if _flash > 0.0 else Color(0.55, 0.3, 0.65)
 	if _puppet:
 		_puppet.move_speed = 0.0 if _stun > 0.0 else Vector2(velocity.x, velocity.z).length()
+	if _rig and not dead:
+		_rig.set_motion(0.0 if _stun > 0.0 else Vector2(velocity.x, velocity.z).length(), is_on_floor(), velocity.y)
 
 	if not active or dead or _player == null:
 		velocity.x = 0.0
@@ -107,6 +120,8 @@ func _physics_process(delta: float) -> void:
 	if _phrase_cd <= 0.0:
 		_phrase_cd = 2.0 if angry else 3.0
 		_bubble.text = PHRASES[randi() % PHRASES.size()]
+		if _rig and not _rig.is_acting() and Vector2(velocity.x, velocity.z).length() < 0.5:
+			_rig.play_action("angry_01", 1.4)
 
 	var to := _player.global_position - global_position
 	to.y = 0.0
@@ -125,7 +140,9 @@ func _physics_process(delta: float) -> void:
 			velocity.z = move_toward(velocity.z, 0.0, 15.0 * delta)
 			if _slap_cd <= 0.0:
 				_slap_cd = 1.3
-				if _puppet:
+				if _rig:
+					_rig.play_action("slash", 0.5)
+				elif _puppet:
 					_puppet.slap()
 				_slap_t = 0.25
 		if _slap_t >= 0.0:
@@ -135,7 +152,9 @@ func _physics_process(delta: float) -> void:
 				said.emit("*шлёп тапком*")
 		if _throw_cd <= 0.0 and dist > 3.0:
 			_throw_cd = 1.6 if angry else 2.2
-			if _puppet:
+			if _rig:
+				_rig.play_action("slash", 0.55)
+			elif _puppet:
 				_puppet.throw()
 			_throw_slipper(0.0)
 			if angry:
@@ -173,7 +192,9 @@ func take_hit(dir: Vector3, dmg := 1) -> void:
 	_stun = 0.35
 	_flash = 0.15
 	_slap_t = -1.0
-	if _puppet:
+	if _rig:
+		_rig.flash_hurt()
+	elif _puppet:
 		_puppet.hurt()
 	var flat := Vector3(dir.x, 0, dir.z)
 	velocity = flat.normalized() * 5.0 + Vector3.UP * 3.0
@@ -181,7 +202,10 @@ func take_hit(dir: Vector3, dmg := 1) -> void:
 		dead = true
 		_bubble.text = "Ой, всё..."
 		said.emit("Апашка ушла жаловаться маме. Путь свободен!")
-		if _puppet:
+		if _rig:
+			_rig.set_motion(0.0, true, 0.0)
+			_rig.play_death()
+		elif _puppet:
 			_puppet.move_speed = 0.0
 			_puppet.knock_out()
 		else:
