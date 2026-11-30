@@ -12,6 +12,9 @@ const MODELS := {
 	"symbat": "res://assets/characters/symbat.glb",
 }
 
+## Рост в метрах. Тома — самая высокая.
+const HEIGHTS := {"toma": 1.80, "amina": 1.75, "aruzhan": 1.75, "symbat": 1.75}
+
 ## Анимации, которые крутятся по кругу.
 const LOOPING := ["idle", "walk", "run", "standing_relax", "swagger", "fold_arms", "dribble",
 	"dance_01", "dance_02", "dance_03", "dance_04", "sing_01", "sing_02", "flee_01", "cheer"]
@@ -58,6 +61,7 @@ var _base_scale := 1.0
 
 func _init(who := "toma") -> void:
 	character = who
+	target_height = HEIGHTS.get(who, 1.75)
 
 
 func _ready() -> void:
