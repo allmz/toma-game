@@ -60,6 +60,14 @@ var _flash := 0.0
 var _meshes: Array[MeshInstance3D] = []
 var _hurt_mat: StandardMaterial3D
 var _weapon_holder: Node3D
+var _hand_bone := -1
+var _swing_t := -1.0
+var _swing_len := 0.48
+var _swing_kind := 0
+var _swing_w := 0.0
+var _trail: MeshInstance3D
+var _trail_mesh: ImmediateMesh
+var _trail_pts: Array = []     # [[base, tip, age], ...]
 var _gnome_hat: Node3D
 var _base_scale := 1.0
 
@@ -164,15 +172,26 @@ func _setup_bones() -> void:
 
 
 func _setup_extras() -> void:
+	# Палка — отдельный узел в мировых координатах: позиция = кисть, направление задаём сами
+	# (кривая замаха), чтобы удар всегда шёл горизонтально через цель, а не в землю.
 	_weapon_holder = Node3D.new()
+	_weapon_holder.top_level = true
+	add_child(_weapon_holder)
 	if skeleton:
-		var ba := BoneAttachment3D.new()
-		ba.bone_name = "mixamorig_RightHand"
-		skeleton.add_child(ba)
-		ba.add_child(_weapon_holder)
-		_weapon_holder.scale = Vector3.ONE / maxf(_base_scale, 0.001)
-	else:
-		add_child(_weapon_holder)
+		_hand_bone = skeleton.find_bone("mixamorig_RightHand")
+	_trail = MeshInstance3D.new()
+	_trail.top_level = true
+	_trail_mesh = ImmediateMesh.new()
+	_trail.mesh = _trail_mesh
+	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tm := StandardMaterial3D.new()
+	tm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	tm.vertex_color_use_as_albedo = true
+	tm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_trail.material_override = tm
+	add_child(_trail)
 	_gnome_hat = Node3D.new()
 	var cone := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
@@ -325,7 +344,10 @@ func set_motion(speed: float, on_floor: bool, vy: float) -> void:
 func punch(combo_index: int) -> void:
 	if _weapon_holder.get_child_count() > 0 and _stick_anims.size() == 3:
 		var a := _stick_anims[combo_index % 3]
-		_start_overlay(a, 0.0, a.length, STICK_TIME * (1.25 if combo_index % 3 == 2 else 1.0), a.resource_name)
+		_swing_kind = combo_index % 3
+		_swing_len = STICK_TIME * (1.25 if _swing_kind == 2 else 1.0)
+		_swing_t = 0.0
+		_start_overlay(a, 0.0, a.length, _swing_len, a.resource_name)
 		return
 	var clips := ["box_01", "box_03", "box_02"]
 	var c: String = clips[combo_index % 3]
@@ -395,9 +417,104 @@ func _make_stick() -> Node3D:
 	grip.material_override = tape
 	root.add_child(grip)
 	# Кость кисти Mixamo: Y — вдоль пальцев; палку разворачиваем поперёк ладони, из кулака вперёд.
-	root.rotation_degrees = Vector3(0, 0, -90)
-	root.position = Vector3(0.0, 0.08, 0.02)
+	shaft.position = Vector3(0, 0.5, 0)
+	grip.position = Vector3(0, 0.0, 0)
 	return root
+
+
+# ---------------------------------------------------------------- палка: кривая замаха
+
+## Направление в пространстве персонажа (вперёд = -Z): yaw > 0 — влево, pitch > 0 — вверх.
+static func _dir(yaw_deg: float, pitch_deg: float) -> Vector3:
+	return Vector3(0, 0, -1).rotated(Vector3.RIGHT, deg_to_rad(pitch_deg)).rotated(Vector3.UP, deg_to_rad(yaw_deg))
+
+
+## Кусочно-гладкая интерполяция по ключам [[u, value], ...]
+static func _keys(u: float, k: Array) -> float:
+	if u <= k[0][0]:
+		return k[0][1]
+	for i in range(1, k.size()):
+		if u <= k[i][0]:
+			var a: Array = k[i - 1]
+			var b: Array = k[i]
+			var a0: float = a[0]
+			var b0: float = b[0]
+			var f: float = (u - a0) / maxf(b0 - a0, 0.0001)
+			return lerpf(a[1], b[1], f * f * (3.0 - 2.0 * f))
+	return k[k.size() - 1][1]
+
+
+func _swing_dir(u: float) -> Vector3:
+	match _swing_kind:
+		0:   # справа налево; попадание ~u=0.27 (HIT_DELAY игрока)
+			return _dir(_keys(u, [[0.0, -115.0], [0.12, -100.0], [0.27, 0.0], [0.45, 80.0], [1.0, 70.0]]),
+					_keys(u, [[0.0, 5.0], [0.27, -8.0], [1.0, -20.0]]))
+		1:   # слева направо
+			return _dir(_keys(u, [[0.0, 110.0], [0.12, 95.0], [0.27, 0.0], [0.45, -80.0], [1.0, -70.0]]),
+					_keys(u, [[0.0, 5.0], [0.27, -8.0], [1.0, -20.0]]))
+		_:   # сверху вниз
+			return _dir(_keys(u, [[0.0, -10.0], [1.0, 5.0]]),
+					_keys(u, [[0.0, 115.0], [0.1, 120.0], [0.22, -20.0], [0.35, -45.0], [1.0, -40.0]]))
+
+
+func _swing_body_yaw(u: float) -> float:
+	if _swing_kind == 2:
+		return 0.0
+	var sgn := 1.0 if _swing_kind == 0 else -1.0
+	return deg_to_rad(sgn * _keys(u, [[0.0, -35.0], [0.12, -30.0], [0.3, 15.0], [0.5, 35.0], [1.0, 25.0]]))
+
+
+func _update_stick(delta: float) -> void:
+	if _weapon_holder.get_child_count() == 0 or skeleton == null or _hand_bone < 0:
+		_trail.visible = false
+		return
+	var hand := skeleton.global_transform * skeleton.get_bone_global_pose(_hand_bone)
+	var xf := global_transform
+	var sc := xf.basis.get_scale().x
+	# покой: палка опущена вниз-вперёд вдоль ноги
+	var idle_dir := _dir(-20.0, -70.0)
+	var dir := idle_dir
+	var body_yaw := 0.0
+	if _swing_t >= 0.0:
+		_swing_t += delta
+		var u := _swing_t / _swing_len
+		_swing_w = 1.0 if u < 0.85 else clampf((1.25 - u) / 0.4, 0.0, 1.0)
+		if u >= 1.25:
+			_swing_t = -1.0
+			_swing_w = 0.0
+		dir = idle_dir.slerp(_swing_dir(minf(u, 1.0)), _swing_w)
+		body_yaw = _swing_body_yaw(minf(u, 1.0)) * _swing_w
+	if _inst:
+		_inst.rotation.y = lerp_angle(_inst.rotation.y, PI + body_yaw, 1.0 - exp(-delta * 30.0))
+	var wdir := (xf.basis.orthonormalized() * dir).normalized()
+	var side := wdir.cross(Vector3.UP)
+	if side.length() < 0.01:
+		side = xf.basis.x
+	side = side.normalized()
+	var fwd := side.cross(wdir).normalized()
+	var grip := hand.origin + hand.basis.y.normalized() * 0.07 * sc
+	_weapon_holder.global_transform = Transform3D(Basis(side, wdir, fwd).scaled(Vector3.ONE * sc), grip)
+	# шлейф от конца палки во время замаха
+	var swinging := _swing_t >= 0.0 and _swing_w > 0.5 and _swing_t / _swing_len > 0.08 and _swing_t / _swing_len < 0.6
+	for p in _trail_pts:
+		p[2] += delta
+	if swinging:
+		_trail_pts.push_front([grip + wdir * 0.35 * sc, grip + wdir * 1.0 * sc, 0.0])
+	while _trail_pts.size() > 0 and (_trail_pts.back()[2] > 0.14 or _trail_pts.size() > 14):
+		_trail_pts.pop_back()
+	_trail_mesh.clear_surfaces()
+	_trail.visible = _trail_pts.size() >= 2
+	if _trail.visible:
+		_trail.global_transform = Transform3D.IDENTITY
+		_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for i in _trail_pts.size():
+			var p: Array = _trail_pts[i]
+			var a := clampf(1.0 - p[2] / 0.14, 0.0, 1.0) * (1.0 - float(i) / _trail_pts.size())
+			_trail_mesh.surface_set_color(Color(1.0, 0.95, 0.75, 0.0))
+			_trail_mesh.surface_add_vertex(p[0])
+			_trail_mesh.surface_set_color(Color(1.0, 0.9, 0.6, 0.85 * a))
+			_trail_mesh.surface_add_vertex(p[1])
+		_trail_mesh.surface_end()
 
 
 # ---------------------------------------------------------------- логика анимаций
@@ -412,6 +529,7 @@ func _process(delta: float) -> void:
 	_update_base(delta)
 	anim.advance(delta)
 	_apply_overlay(delta)
+	_update_stick(delta)
 
 
 func _update_base(delta: float) -> void:

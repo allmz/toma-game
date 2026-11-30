@@ -7,6 +7,7 @@ signal died
 
 const TomaModel = preload("res://scripts/player/toma_model.gd")
 const RiggedCharacter = preload("res://scripts/characters/rigged_character.gd")
+const HitFx = preload("res://scripts/objects/hit_fx.gd")
 
 const WALK_SPEED := 5.8
 const SPRINT_SPEED := 8.8
@@ -202,12 +203,7 @@ func _process(delta: float) -> void:
 	_cam_pivot.rotation = Vector3(cam_pitch, cam_yaw, 0)
 	_spring.spring_length = lerpf(_spring.spring_length, 2.2 if is_gnome else CAM_DIST, 1.0 - exp(-5.0 * delta))
 
-	if _punch_fx_t > 0.0:
-		_punch_fx_t -= delta
-		_punch_fx.visible = true
-		_punch_fx.scale = Vector3.ONE * (1.0 + (0.15 - _punch_fx_t) * 5.0)
-	else:
-		_punch_fx.visible = false
+	_punch_fx.visible = false
 
 	var hv := Vector3(velocity.x, 0, velocity.z)
 	model.set_motion(0.0 if grinding else hv.length(), is_on_floor() or grinding, velocity.y)
@@ -383,6 +379,7 @@ func _resolve_hit() -> void:
 	for b in _punch_area.get_overlapping_bodies():
 		if b == self:
 			continue
+		_spawn_hit_fx(b as Node3D, knock)
 		if b is RigidBody3D:
 			(b as RigidBody3D).apply_central_impulse((fwd * 6.0 + Vector3.UP * 2.5) * knock)
 			add_ult(4.0)
@@ -393,6 +390,18 @@ func _resolve_hit() -> void:
 			hit_any = true
 	if hit_any:
 		_hitstop(0.06 if knock < 1.5 else 0.1)
+
+
+func _spawn_hit_fx(b: Node3D, knock: float) -> void:
+	if b == null or not (b is RigidBody3D or b.has_method("take_hit")):
+		return
+	var fx := HitFx.new()
+	fx.strength = 0.8 if knock < 1.5 else 1.25
+	get_parent().add_child(fx)
+	# точка между Томой и целью, на уровне груди цели
+	var p := b.global_position.lerp(global_position, 0.3)
+	p.y = maxf(b.global_position.y + 0.2, global_position.y + 0.1)
+	fx.global_position = p
 
 
 func _hitstop(t: float) -> void:

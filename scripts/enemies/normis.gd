@@ -6,6 +6,7 @@ signal defeated
 
 const Util = preload("res://scripts/core/util.gd")
 const Collectible = preload("res://scripts/objects/collectible.gd")
+const Puppet = preload("res://scripts/characters/puppet.gd")
 
 const GRAVITY := 28.0
 
@@ -18,6 +19,9 @@ var speed_chase := 3.8
 var damage := 10.0
 var drop_bueno := 3
 var size := 1.0               # 0.4 — таракан, 1 — человек
+var model := ""               # people/<model>.glb; пусто — по цвету
+var _puppet: Node3D
+var _punch_t := -1.0
 
 var _player: Node3D
 var _home := Vector3.ZERO
@@ -47,14 +51,28 @@ func _ready() -> void:
 		_build_roach(cap.height)
 		return
 	_body.scale = Vector3.ONE * size
+	if _build_puppet(cap.height):
+		return
 	var torso := Util.capsule(0.4, 1.7, base_color)
 	_mat = torso.mesh.material
 	_body.add_child(torso)
 	_body.add_child(Util.box(Vector3(0.6, 0.12, 0.7), Color(0.1, 0.1, 0.1), Vector3(0, 0.85, -0.12)))   # кепка
 	for x in [-0.12, 0.12]:
 		_body.add_child(Util.sphere(0.05, Color(0.05, 0.05, 0.05), Vector3(x, 0.5, -0.37)))
-	if label_text != "":
+	if label_text != "" and _puppet == null:
 		add_child(Util.label3d(label_text, Vector3(0, 1.45 * size + 0.2, 0), 44))
+
+
+func _build_puppet(height: float) -> bool:
+	if model == "":
+		model = "patsan_red" if base_color.r > base_color.b + 0.15 else ("patsan_blue" if base_color.b > base_color.r + 0.1 else "patsan_black")
+	var path := "res://assets/models/people/%s.glb" % model
+	if not ResourceLoader.exists(path):
+		return false
+	_puppet = Puppet.new(path, -height / 2.0)
+	_puppet.squat = true
+	_body.add_child(_puppet)
+	return true
 
 
 var _legs: Array = []
@@ -103,6 +121,11 @@ func _physics_process(delta: float) -> void:
 		_animate_roach(delta)
 		_flash = maxf(_flash - delta, 0.0)
 		_mat.albedo_color = Color(1, 1, 1, 0.8 if _flash > 0.0 else 0.0)
+	elif _puppet:
+		_flash = maxf(_flash - delta, 0.0)
+		var hv := Vector2(velocity.x, velocity.z).length()
+		_puppet.move_speed = 0.0 if _stun > 0.0 else hv
+		_puppet.airborne = not is_on_floor() and velocity.y > 1.0
 	elif _flash > 0.0:
 		_flash -= delta
 		_mat.albedo_color = Color(1, 1, 1)
@@ -118,6 +141,12 @@ func _physics_process(delta: float) -> void:
 	if _calm <= 0.0 and _player and not _player.is_gnome and global_position.distance_to(_player.global_position) < chase_radius:
 		target = _player.global_position
 		chasing = true
+	if _puppet:
+		_puppet.squat = not chasing and global_position.distance_to(_home) < 1.0
+	if _punch_t >= 0.0:
+		_punch_t -= delta
+		if _punch_t < 0.0 and _stun <= 0.0 and _player and global_position.distance_to(_player.global_position) < 1.9:
+			_player.take_damage(damage, _player.global_position - global_position)
 
 	if _stun <= 0.0:
 		var to := target - global_position
@@ -133,7 +162,11 @@ func _physics_process(delta: float) -> void:
 			velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
 			if chasing and _attack_cd <= 0.0:
 				_attack_cd = 1.2
-				_player.take_damage(damage, _player.global_position - global_position)
+				if _puppet:
+					_puppet.punch()
+					_punch_t = 0.18    # урон — в момент выноса кулака
+				else:
+					_player.take_damage(damage, _player.global_position - global_position)
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, 10.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 10.0 * delta)
@@ -144,9 +177,14 @@ func _physics_process(delta: float) -> void:
 
 
 func take_hit(dir: Vector3, dmg := 1) -> void:
+	if hp <= 0:
+		return
 	hp -= dmg
 	_stun = 0.5
 	_flash = 0.15
+	_punch_t = -1.0
+	if _puppet:
+		_puppet.hurt()
 	var flat := Vector3(dir.x, 0, dir.z)
 	velocity = flat.normalized() * 9.0 * maxf(flat.length(), 1.0) + Vector3.UP * 4.0
 	if hp <= 0:
@@ -155,4 +193,15 @@ func take_hit(dir: Vector3, dmg := 1) -> void:
 			c.position = global_position + Vector3(randf_range(-1, 1), 0.3, randf_range(-1, 1))
 			get_parent().call_deferred("add_child", c)
 		defeated.emit()
-		queue_free()
+		if _puppet:
+			# падает навзничь, потом исчезает
+			remove_from_group("enemies")
+			collision_layer = 0
+			set_physics_process(false)
+			_puppet.knock_out()
+			var tw := create_tween()
+			tw.tween_interval(1.4)
+			tw.tween_property(self, "scale", Vector3(1, 0.01, 1), 0.25)
+			tw.tween_callback(queue_free)
+		else:
+			queue_free()
