@@ -5,6 +5,16 @@ extends Node3D
 const Util = preload("res://scripts/core/util.gd")
 const GirlModel = preload("res://scripts/characters/girl_model.gd")
 const Presets = preload("res://scripts/characters/character_presets.gd")
+const Rigged = preload("res://scripts/characters/rigged_character.gd")
+const KEYS := {"Тома": "toma", "Амина": "amina", "Аружан": "aruzhan", "Сымбат": "symbat"}
+## Что показывают девочки по кнопке Пробел (по кругу).
+const SHOWCASE := {
+	"toma": ["cheer", "box_03", "flip", "dance_01"],
+	"amina": ["sing_01", "dance_03", "swagger", "angry_02"],
+	"aruzhan": ["basketball_shot", "crossover_dribble", "laugh_01", "dance_02"],
+	"symbat": ["cast_a_spell", "fire", "fold_arms", "complain_01"],
+}
+var _show_i := 0
 
 const ROLES := {
 	"Тома": "главная героиня",
@@ -66,22 +76,29 @@ func _ready() -> void:
 		var x := -3.3 + i * 2.2
 		var ped := Util.cylinder(0.7, 0.3, Color(0.95, 0.9, 0.98), Vector3(x, 0.15, 0))
 		add_child(ped)
-		var m := GirlModel.new()
-		m.preset = p
-		m.position = Vector3(x, 1.1, 0)
+		var m: Node3D
+		var key: String = KEYS.get(p.name, "")
+		if key != "" and ResourceLoader.exists(Rigged.MODELS[key]):
+			m = Rigged.new(key)
+			m.feet_y = 0.0
+			m.position = Vector3(x, 0.3, 0)
+		else:
+			m = GirlModel.new()
+			m.preset = p
+			m.position = Vector3(x, 1.1, 0)
 		m.rotation.y = PI   # лицом к камере (камера на +Z)
 		add_child(m)
 		_models.append(m)
-		add_child(Util.label3d(p.name, Vector3(x, 2.45, 0), 64))
-		var role := Util.label3d(ROLES.get(p.name, ""), Vector3(x, 2.15, 0), 22)
+		add_child(Util.label3d(p.name, Vector3(x, 2.75, 0), 64))
+		var role := Util.label3d(ROLES.get(p.name, ""), Vector3(x, 2.45, 0), 22)
 		role.modulate = Color(1, 0.95, 0.7)
 		add_child(role)
 
 	_cam_pivot = Node3D.new()
-	_cam_pivot.position = Vector3(0, 1.3, 0)
+	_cam_pivot.position = Vector3(0, 1.2, 0)
 	add_child(_cam_pivot)
 	_cam = Camera3D.new()
-	_cam.position = Vector3(0, 0.6, 7.5)
+	_cam.position = Vector3(0, 0.3, 6.2)
 	_cam.fov = 50
 	_cam_pivot.add_child(_cam)
 	_cam.look_at(Vector3(0, 1.2, 0))
@@ -95,7 +112,7 @@ func _ready() -> void:
 	ls.outline_size = 6
 	ls.outline_color = Color.BLACK
 	l.label_settings = ls
-	l.text = "Персонажи (плейсхолдеры по фото-референсам)   ←/→ — крутить   Esc — меню"
+	l.text = "Персонажи   ←/→ — крутить камеру   Пробел — показать приёмы   Esc — меню"
 	l.position = Vector2(24, 20)
 	layer.add_child(l)
 
@@ -105,17 +122,24 @@ func _process(delta: float) -> void:
 	var turn := Input.get_axis("move_left", "move_right")
 	_yaw += (turn * 1.5 + 0.12) * delta
 	_cam_pivot.rotation.y = sin(_yaw) * 0.6
-	# по очереди кто-то делает «удар» и подпрыгивает
-	var k := int(_t / 1.5) % _models.size()
-	var phase := fmod(_t, 1.5)
-	for i in _models.size():
-		var m = _models[i]
-		if i == k and phase < 0.05:
-			m.punch(int(_t))
+	for m in _models:
 		m.set_motion(0.0, true, 0.0)
-		m.position.y = 1.1 + (absf(sin(phase * PI / 0.6)) * 0.25 if i == k and phase < 0.6 else 0.0)
+
+
+func _showcase() -> void:
+	for m in _models:
+		if m.has_method("play_action"):
+			var list: Array = SHOWCASE.get(m.character, [])
+			if list.size() > 0:
+				var c: String = list[_show_i % list.size()]
+				m.play_action(c, minf(m.anim_length(c), 3.5))
+		else:
+			m.punch(_show_i)
+	_show_i += 1
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("jump"):
+		_showcase()
 	if event.is_action_pressed("pause"):
 		Game.go_to_menu()

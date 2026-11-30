@@ -6,6 +6,7 @@ signal message(text: String)
 signal died
 
 const TomaModel = preload("res://scripts/player/toma_model.gd")
+const RiggedCharacter = preload("res://scripts/characters/rigged_character.gd")
 
 const WALK_SPEED := 7.0
 const SPRINT_SPEED := 11.0
@@ -84,7 +85,10 @@ func _ready() -> void:
 
 	_body = Node3D.new()
 	add_child(_body)
-	model = TomaModel.new()
+	if ResourceLoader.exists("res://assets/characters/toma.glb"):
+		model = RiggedCharacter.new("toma")
+	else:
+		model = TomaModel.new()
 	_body.add_child(model)
 	model.set_weapon(Game.weapon)
 
@@ -230,6 +234,8 @@ func _process_move(delta: float) -> void:
 	elif controls_enabled and Input.is_action_just_pressed("jump") and _coyote <= 0.0 and _can_double_jump and not is_gnome:
 		velocity.y = DOUBLE_JUMP_VELOCITY
 		_can_double_jump = false
+		if model.has_method("double_jump"):
+			model.double_jump()
 		_jump_buffer = 0.0
 
 	velocity += external_velocity
