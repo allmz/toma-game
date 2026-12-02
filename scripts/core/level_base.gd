@@ -33,6 +33,7 @@ func _ready() -> void:
 	add_child(hud)
 	add_child(PauseScript.new())
 	build()
+	_optimize_meshes()
 	_spawn_player()
 	hud.player = player
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -71,6 +72,86 @@ func complete_level(text := "УРОВЕНЬ ПРОЙДЕН!") -> void:
 
 
 # ================================================================ окружение
+
+var _env: Environment
+var _sun: DirectionalLight3D
+var _indoor := false
+var _base_ambient := 0.7
+
+
+## Настройки окружения под выбранное качество (Game.quality, F9 переключает на лету).
+func apply_quality() -> void:
+	if _env == null:
+		return
+	var q := Game.quality
+	var env := _env
+	var indoor := _indoor
+	env.ssao_enabled = q >= 1
+	env.glow_enabled = q >= 1
+	env.ssil_enabled = false
+	env.sdfgi_enabled = q >= 2
+	env.volumetric_fog_enabled = q >= 2
+	if q >= 2:
+		env.sdfgi_use_occlusion = true
+		env.sdfgi_min_cell_size = 0.08 if indoor else 0.2
+		env.sdfgi_cascades = 4 if indoor else 6
+		env.sdfgi_energy = 1.7 if indoor else 1.0
+		env.sdfgi_bounce_feedback = 0.6
+		env.volumetric_fog_density = 0.012 if indoor else 0.003
+		env.volumetric_fog_albedo = Color(1, 0.98, 0.95)
+		env.volumetric_fog_gi_inject = 0.6
+		env.volumetric_fog_anisotropy = 0.55
+		env.volumetric_fog_length = 40.0
+		env.ambient_light_energy = _base_ambient
+	else:
+		# без глобального освещения комнаты темнеют — компенсируем мягким светом неба
+		env.ambient_light_energy = _base_ambient * (2.1 if indoor else 1.5)
+	if _sun:
+		_sun.directional_shadow_max_distance = [30.0, 45.0, 60.0][q]
+		_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q < 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		_sun.shadow_blur = 1.0 if q < 2 else 1.5
+	# у ламп тени только на «высоком»
+	for l in find_children("*", "OmniLight3D", true, false):
+		if l.has_meta("wants_shadow"):
+			(l as OmniLight3D).shadow_enabled = q >= 2 and bool(l.get_meta("wants_shadow"))
+	for l in find_children("*", "SpotLight3D", true, false):
+		if l.has_meta("wants_shadow"):
+			(l as SpotLight3D).shadow_enabled = q >= 2 and bool(l.get_meta("wants_shadow"))
+
+
+## Мелочь дальше N метров не рисуем, у совсем мелкой — без теней. Сильно снижает число объектов.
+func _optimize_meshes() -> void:
+	var far := 70.0 if environment_preset != "indoor" else 30.0
+	for n in find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null or mi.top_level:
+			continue
+		if mi.get_parent() is Skeleton3D or _under_character(mi):
+			continue
+		var aabb := mi.get_aabb()
+		var sz := (aabb.size * mi.global_basis.get_scale()).abs()
+		var biggest := maxf(sz.x, maxf(sz.y, sz.z))
+		if biggest < 0.35:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visibility_range_end = far * 0.45
+		elif biggest < 1.5:
+			mi.visibility_range_end = far * 0.7
+		elif biggest < 4.0:
+			mi.visibility_range_end = far
+		else:
+			continue
+		mi.visibility_range_end_margin = 3.0
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+
+
+func _under_character(n: Node) -> bool:
+	var p := n.get_parent()
+	while p and p != self:
+		if p is CharacterBody3D or p is Area3D:
+			return true
+		p = p.get_parent()
+	return false
+
 
 func _setup_environment() -> void:
 	## Освещение: всегда яркий ясный день (ночь — только в гонках, там своё окружение).
@@ -119,26 +200,14 @@ func _setup_environment() -> void:
 	env.glow_intensity = 0.6
 	env.glow_bloom = 0.04
 	env.glow_hdr_threshold = 1.2
-	env.ssao_enabled = true
 	env.ssao_radius = 0.9
 	env.ssao_intensity = 1.6
 	env.ssao_power = 1.4
-	if Game.high_quality:
-		env.sdfgi_enabled = true
-		env.sdfgi_use_occlusion = true
-		env.sdfgi_min_cell_size = 0.08 if indoor else 0.2
-		env.sdfgi_cascades = 4 if indoor else 6
-		env.sdfgi_energy = 1.7 if indoor else 1.0
-		env.sdfgi_bounce_feedback = 0.6
-		env.volumetric_fog_enabled = true
-		env.volumetric_fog_density = 0.012 if indoor else 0.003
-		env.volumetric_fog_albedo = Color(1, 0.98, 0.95)
-		env.volumetric_fog_gi_inject = 0.6
-		env.volumetric_fog_anisotropy = 0.55
-		env.volumetric_fog_length = 40.0
-	else:
-		env.ssil_enabled = true
-		env.ambient_light_energy *= 1.6
+	_env = env
+	_sun = sun
+	_indoor = indoor
+	_base_ambient = env.ambient_light_energy
+	apply_quality()
 	if not indoor:
 		env.fog_enabled = true
 		env.fog_light_color = Color(0.75, 0.85, 0.97)
@@ -241,7 +310,8 @@ func add_sign(pos: Vector3, text: String, size := 72) -> Label3D:
 
 func add_light(pos: Vector3, color := Color(1, 0.85, 0.65), energy := 2.0, rng := 12.0, shadows := false) -> OmniLight3D:
 	var l := OmniLight3D.new()
-	l.shadow_enabled = shadows
+	l.set_meta("wants_shadow", shadows)
+	l.shadow_enabled = shadows and Game.quality >= 2
 	l.position = pos
 	l.light_color = color
 	l.light_energy = energy

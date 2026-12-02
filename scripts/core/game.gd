@@ -32,13 +32,78 @@ var completed := {}        # level_id -> true
 var weapon := ""           # "" (руки) | "stick" | ...
 var inventory: Array = ["Разряженная Вака на 10000"]
 var current_level := ""
-var high_quality := true       # SDFGI + объёмный туман; F9 — переключить (на слабом железе)
+## Качество графики: 0 — низкое, 1 — среднее (по умолчанию, стабильные 60 FPS на MacBook Air),
+## 2 — высокое (SDFGI + объёмный туман). F9 — переключить, F3 — счётчик FPS.
+const QUALITY_NAMES := ["Низкое", "Среднее", "Высокое"]
+var quality := 1
+var high_quality: bool:
+	get:
+		return quality >= 2
+var _fps_label: Label
+var _fps_layer: CanvasLayer
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	setup_input()
 	load_game()
+	_load_settings()
+	_build_fps_label()
+	apply_quality()
+
+
+# ---------------------------------------------------------------- графика
+
+func _load_settings() -> void:
+	var cf := ConfigFile.new()
+	if cf.load("user://settings.cfg") == OK:
+		quality = clampi(int(cf.get_value("video", "quality", 1)), 0, 2)
+
+
+func _save_settings() -> void:
+	var cf := ConfigFile.new()
+	cf.set_value("video", "quality", quality)
+	cf.save("user://settings.cfg")
+
+
+## Общие для всего окна настройки рендера (сцены сами донастраивают своё окружение).
+func apply_quality() -> void:
+	var vp := get_viewport()
+	vp.msaa_3d = Viewport.MSAA_2X if quality >= 2 else Viewport.MSAA_DISABLED
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	vp.use_taa = false
+	if quality == 0:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+		vp.scaling_3d_scale = 0.75
+	else:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		vp.scaling_3d_scale = 1.0
+	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096][quality], true)
+	var sq: int = [RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+		RenderingServer.SHADOW_QUALITY_SOFT_HIGH][quality]
+	RenderingServer.directional_soft_shadow_filter_set_quality(sq)
+	RenderingServer.positional_soft_shadow_filter_set_quality(sq)
+	var scene := get_tree().current_scene if get_tree() else null
+	if scene and scene.has_method("apply_quality"):
+		scene.apply_quality()
+
+
+func _build_fps_label() -> void:
+	_fps_layer = CanvasLayer.new()
+	_fps_layer.layer = 100
+	_fps_layer.visible = false
+	add_child(_fps_layer)
+	_fps_label = Label.new()
+	_fps_label.position = Vector2(12, 8)
+	_fps_label.add_theme_font_size_override("font_size", 18)
+	_fps_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	_fps_label.add_theme_constant_override("outline_size", 6)
+	_fps_layer.add_child(_fps_label)
+
+
+func _process(_delta: float) -> void:
+	if _fps_layer and _fps_layer.visible:
+		_fps_label.text = "%d FPS · %s графика (F9)" % [Engine.get_frames_per_second(), QUALITY_NAMES[quality]]
 
 
 # ---------------------------------------------------------------- ввод
@@ -181,13 +246,14 @@ func reset_progress() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	# F9 — переключить качество графики (глобальное освещение и объёмный туман)
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F9:
-		high_quality = not high_quality
-		var scene := get_tree().current_scene
-		if scene:
-			for we in scene.find_children("*", "WorldEnvironment", true, false):
-				var env: Environment = we.environment
-				env.sdfgi_enabled = high_quality
-				env.volumetric_fog_enabled = high_quality
-				env.ssil_enabled = not high_quality
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F9:
+			quality = (quality + 1) % 3
+			_save_settings()
+			apply_quality()
+			_fps_layer.visible = true
+			var scene := get_tree().current_scene
+			if scene and scene.get("hud") and scene.hud and scene.hud.has_method("show_big"):
+				scene.hud.show_big("Графика: " + QUALITY_NAMES[quality], 1.2)
+		elif event.keycode == KEY_F3:
+			_fps_layer.visible = not _fps_layer.visible
