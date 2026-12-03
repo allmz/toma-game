@@ -29,8 +29,38 @@ const DEV_UNLOCK_ALL := true
 var bueno := 0
 var golden := {}           # "level_id:index" -> true
 var completed := {}        # level_id -> true
-var weapon := ""           # "" (руки) | "stick" | ...
-var inventory: Array = ["Разряженная Вака на 10000"]
+var weapon := ""           # "" (руки) | "stick" | "nail_stick" | "pipe"
+var items := {"vaka": 1}   # инвентарь: id предмета -> количество
+
+## Предметы. type: weapon | material | quest | food
+const ITEMS := {
+	"vaka": {"name": "Вака на 10000", "type": "quest", "desc": "Разряженная. Тома без неё как без рук."},
+	"keys": {"name": "Ключи от квартиры", "type": "quest", "desc": "Без них из квартиры не выйти."},
+	"stick": {"name": "Палка", "type": "weapon", "desc": "Добыта у апашки. Урон +1, длиннее руки."},
+	"nail_stick": {"name": "Палка с гвоздями", "type": "weapon", "desc": "Палка + гвозди + изолента. Урон +2."},
+	"pipe": {"name": "Труба в изоленте", "type": "weapon", "desc": "Тяжёлая. Урон +3, медленнее."},
+	"tape": {"name": "Синяя изолента", "type": "material", "desc": "Держит всё. Нужна для крафта."},
+	"nails": {"name": "Гвозди", "type": "material", "desc": "Ржавые, но острые."},
+	"bolts": {"name": "Болты", "type": "material", "desc": "Из гаражей. Пригодятся."},
+	"pipe_part": {"name": "Кусок трубы", "type": "material", "desc": "От батареи. Тяжёлый."},
+	"seeds": {"name": "Семки", "type": "food", "desc": "Отжаты у пацанов. Съесть: +25 HP."},
+}
+
+## Рецепты крафта: результат -> что нужно
+const RECIPES := {
+	"nail_stick": {"stick": 1, "nails": 5, "tape": 1},
+	"pipe": {"pipe_part": 1, "tape": 2, "bolts": 3},
+}
+
+## Оружие: прибавка к урону, дальность, пауза между ударами (множитель)
+const WEAPONS := {
+	"": {"dmg": 0, "reach": 0.85, "speed": 1.0},
+	"stick": {"dmg": 1, "reach": 1.25, "speed": 1.0},
+	"nail_stick": {"dmg": 2, "reach": 1.3, "speed": 1.0},
+	"pipe": {"dmg": 3, "reach": 1.35, "speed": 1.2},
+}
+
+signal items_changed
 var current_level := ""
 ## Качество графики: 0 — низкое, 1 — среднее (по умолчанию, стабильные 60 FPS на MacBook Air),
 ## 2 — высокое (SDFGI + объёмный туман). F9 — переключить, F3 — счётчик FPS.
@@ -117,6 +147,22 @@ func _add_keys(action: String, keys: Array) -> void:
 		InputMap.action_add_event(action, ev)
 
 
+func _add_pad(action: String, buttons: Array) -> void:
+	for b in buttons:
+		var ev := InputEventJoypadButton.new()
+		ev.button_index = b
+		InputMap.action_add_event(action, ev)
+
+
+func _add_axis(action: String, axis: int, value: float) -> void:
+	var ev := InputEventJoypadMotion.new()
+	ev.axis = axis
+	ev.axis_value = value
+	InputMap.action_add_event(action, ev)
+
+
+## Клавиатура + геймпад (раскладка PlayStation: ✕ прыжок, ◯ перекат, □ удар, △ лечение,
+## L1 гном, R1 танец, L3/L2 спринт, R3 присед, тачпад/Share — инвентарь, Options — пауза).
 func setup_input() -> void:
 	if InputMap.has_action("move_forward"):
 		return
@@ -127,12 +173,50 @@ func setup_input() -> void:
 	_add_keys("jump", [KEY_SPACE])
 	_add_keys("sprint", [KEY_SHIFT])
 	_add_keys("attack", [KEY_F])
+	_add_keys("dodge", [KEY_CTRL, KEY_ALT])
+	_add_keys("crouch", [KEY_C])
+	_add_keys("heal", [KEY_E])
 	_add_keys("ult", [KEY_Q])
+	_add_keys("super", [KEY_X])
+	_add_keys("inventory", [KEY_TAB, KEY_I])
+	_add_keys("map", [KEY_M])
 	_add_keys("reset", [KEY_R])
 	_add_keys("pause", [KEY_ESCAPE, KEY_P])
 	var mb := InputEventMouseButton.new()
 	mb.button_index = MOUSE_BUTTON_LEFT
 	InputMap.action_add_event("attack", mb)
+	var mb2 := InputEventMouseButton.new()
+	mb2.button_index = MOUSE_BUTTON_RIGHT
+	InputMap.action_add_event("dodge", mb2)
+
+	_add_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
+	_add_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
+	_add_axis("move_forward", JOY_AXIS_LEFT_Y, -1.0)
+	_add_axis("move_back", JOY_AXIS_LEFT_Y, 1.0)
+	_add_pad("jump", [JOY_BUTTON_A])
+	_add_pad("dodge", [JOY_BUTTON_B])
+	_add_pad("attack", [JOY_BUTTON_X])
+	_add_axis("attack", JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_add_pad("heal", [JOY_BUTTON_Y])
+	_add_pad("ult", [JOY_BUTTON_LEFT_SHOULDER])
+	_add_pad("super", [JOY_BUTTON_RIGHT_SHOULDER])
+	_add_pad("sprint", [JOY_BUTTON_LEFT_STICK])
+	_add_axis("sprint", JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_add_pad("inventory", [JOY_BUTTON_TOUCHPAD, JOY_BUTTON_BACK])
+	_add_pad("map", [JOY_BUTTON_DPAD_DOWN])
+	_add_pad("crouch", [JOY_BUTTON_RIGHT_STICK])
+	_add_pad("reset", [JOY_BUTTON_DPAD_UP])
+	_add_pad("pause", [JOY_BUTTON_START])
+	for a in ["move_left", "move_right", "move_forward", "move_back", "attack", "sprint"]:
+		InputMap.action_set_deadzone(a, 0.25)
+
+
+## Правый стик геймпада — камера.
+func pad_look() -> Vector2:
+	var v := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+	if v.length() < 0.15:
+		return Vector2.ZERO
+	return v
 
 
 # ---------------------------------------------------------------- уровни
@@ -199,21 +283,60 @@ func has_golden(key: String) -> bool:
 	return golden.has(key)
 
 
-func give_item(item: String) -> void:
-	if not inventory.has(item):
-		inventory.append(item)
-	save_game()
+func give_item(id: String) -> void:
+	if item_count(id) <= 0:
+		add_item(id, 1)
 
 
 func set_weapon(w: String) -> void:
 	weapon = w
+	if w != "" and item_count(w) <= 0:
+		items[w] = 1
 	save_game()
+	items_changed.emit()
+
+
+func weapon_stats() -> Dictionary:
+	return WEAPONS.get(weapon, WEAPONS[""])
+
+
+func item_count(id: String) -> int:
+	return int(items.get(id, 0))
+
+
+func add_item(id: String, n := 1) -> void:
+	items[id] = item_count(id) + n
+	if items[id] <= 0:
+		items.erase(id)
+	save_game()
+	items_changed.emit()
+
+
+func can_craft(id: String) -> bool:
+	if not RECIPES.has(id):
+		return false
+	for k in RECIPES[id]:
+		if item_count(k) < int(RECIPES[id][k]):
+			return false
+	return true
+
+
+func craft(id: String) -> bool:
+	if not can_craft(id):
+		return false
+	for k in RECIPES[id]:
+		if ITEMS[k].type != "weapon":    # оружие-основа превращается, а не тратится отдельно
+			add_item(k, -int(RECIPES[id][k]))
+		else:
+			add_item(k, -1)
+	add_item(id, 1)
+	return true
 
 
 func save_game() -> void:
 	var data := {
 		"bueno": bueno, "golden": golden, "completed": completed,
-		"weapon": weapon, "inventory": inventory,
+		"weapon": weapon, "items": items,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -233,7 +356,13 @@ func load_game() -> void:
 	golden = data.get("golden", {})
 	completed = data.get("completed", {})
 	weapon = str(data.get("weapon", ""))
-	inventory = data.get("inventory", inventory)
+	var it = data.get("items", null)
+	if typeof(it) == TYPE_DICTIONARY:
+		items = {}
+		for k in it:
+			items[k] = int(it[k])
+	if weapon != "" and item_count(weapon) <= 0:
+		items[weapon] = 1
 
 
 func reset_progress() -> void:
@@ -241,7 +370,7 @@ func reset_progress() -> void:
 	golden = {}
 	completed = {}
 	weapon = ""
-	inventory = ["Разряженная Вака на 10000"]
+	items = {"vaka": 1}
 	save_game()
 
 

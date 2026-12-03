@@ -8,10 +8,16 @@ const Util = preload("res://scripts/core/util.gd")
 const Collectible = preload("res://scripts/objects/collectible.gd")
 const Puppet = preload("res://scripts/characters/puppet.gd")
 const RiggedCharacter = preload("res://scripts/characters/rigged_character.gd")
+const HpBar3D = preload("res://scripts/ui/hp_bar_3d.gd")
+const ItemPickup = preload("res://scripts/objects/item_pickup.gd")
 
 const GRAVITY := 28.0
 
-var hp := 3
+var hp := 3.0
+var max_hp := 0.0
+var drops: Dictionary = {}    # предметы при победе: id -> шанс (0..1)
+var _hp_bar: Node3D
+var _frozen := 0.0
 var label_text := "нормис"
 var base_color := Color(0.85, 0.32, 0.3)
 var chase_radius := 12.0
@@ -37,6 +43,11 @@ var _body: Node3D
 
 func _ready() -> void:
 	add_to_group("enemies")
+	if max_hp <= 0.0:
+		max_hp = hp
+	_hp_bar = HpBar3D.new()
+	_hp_bar.position = Vector3(0, 1.25 * size + 0.15, 0)
+	add_child(_hp_bar)
 	collision_layer = 2       # слой 2 — враги (камера сквозь них не упирается)
 	collision_mask = 1 | 2
 	_home = global_position
@@ -130,6 +141,7 @@ func _physics_process(delta: float) -> void:
 		_player = get_tree().get_first_node_in_group("player")
 	_attack_cd -= delta
 	_stun -= delta
+	_frozen = maxf(_frozen - delta, 0.0)
 	if _roach:
 		_animate_roach(delta)
 		_flash = maxf(_flash - delta, 0.0)
@@ -155,9 +167,11 @@ func _physics_process(delta: float) -> void:
 	_calm = maxf(_calm - delta, 0.0)
 	var target := _home
 	var chasing := false
-	if _calm <= 0.0 and _player and not _player.is_gnome and global_position.distance_to(_player.global_position) < chase_radius:
+	var notice := chase_radius * (0.4 if _player and _player.get("crouching") and not chasing_now() else 1.0)
+	if _calm <= 0.0 and _player and not _player.is_gnome and global_position.distance_to(_player.global_position) < notice:
 		target = _player.global_position
 		chasing = true
+	_was_chasing = chasing
 	_squat = not chasing and global_position.distance_to(_home) < 1.0
 	if _puppet:
 		_puppet.squat = _squat
@@ -199,11 +213,32 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 
 
-func take_hit(dir: Vector3, dmg := 1) -> void:
+var _was_chasing := false
+
+
+## Уже гонится — присед не помогает спрятаться.
+func chasing_now() -> bool:
+	return _was_chasing
+
+
+## Замереть (супер-ульта Томы): не двигается и не бьёт.
+func freeze(t: float) -> void:
+	_frozen = t
+	_stun = maxf(_stun, t)
+	_punch_t = -1.0
+
+
+## Урон в долях максимального HP (танец Томы — 5% за волну).
+func take_percent(frac: float) -> void:
+	take_hit(Vector3.ZERO, maxf(max_hp * frac, 0.01))
+
+
+func take_hit(dir: Vector3, dmg := 1.0) -> void:
 	if hp <= 0:
 		return
 	hp -= dmg
-	_stun = 0.5
+	_hp_bar.set_value(hp / max_hp)
+	_stun = maxf(0.5, _frozen)
 	_flash = 0.15
 	_punch_t = -1.0
 	if _rig:
@@ -211,8 +246,16 @@ func take_hit(dir: Vector3, dmg := 1) -> void:
 	elif _puppet:
 		_puppet.hurt()
 	var flat := Vector3(dir.x, 0, dir.z)
-	velocity = flat.normalized() * 9.0 * maxf(flat.length(), 1.0) + Vector3.UP * 4.0
+	if flat.length() > 0.01:
+		velocity = flat.normalized() * 9.0 * maxf(flat.length(), 1.0) + Vector3.UP * 4.0
 	if hp <= 0:
+		_hp_bar.visible = false
+		for id in drops:
+			if randf() < float(drops[id]):
+				var it := ItemPickup.new()
+				it.item_id = id
+				it.position = global_position + Vector3(randf_range(-0.6, 0.6), 0.2, randf_range(-0.6, 0.6))
+				get_parent().call_deferred("add_child", it)
 		for i in drop_bueno:
 			var c := Collectible.new()
 			c.position = global_position + Vector3(randf_range(-1, 1), 0.3, randf_range(-1, 1))

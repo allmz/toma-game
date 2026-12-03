@@ -1,15 +1,17 @@
 extends "res://scripts/core/level_base.gd"
 ## Уровень 1 — Квартира (настоящие размеры: потолок 3.2 м, мебель в натуральную величину).
 ## Обучение: бег, прыжки, двойной прыжок, гринд по трубе, удары по тараканам.
-## Сюжет: Тома идёт к выходу → дверь заперта, ключи на тумбочке → берёт ключи → просыпается
-## босс «Кровать» (раздувается в 1.45 раза) → победа → дверь открыта → подъезд → выход.
+## Сюжет: Тома идёт к выходу → дверь заперта, ключи где-то в зале → в зале тараканий набег →
+## ключи на «стенке» → кровать просыпается, в спальне босс «Кровать-лентяйка» → победа →
+## дверь открыта → подъезд: три этажа вниз (соседи, ремонт, пацаны на первом) → выход во двор.
 ##
 ## План (вид сверху, -Z — север), метры:
 ##   Спальня  x -3.5..3.5,  z -3..3      (окно на запад)
 ##   Ванная   x -1.6..1.6,  z  3..6.6    (дверь в коридор на x=1.6)
 ##   Коридор  x  1.6..3.4,  z  3..11     (входная дверь на z=11)
 ##   Кухня    x  3.4..7.8,  z  3..8      (арка на x=3.4, окно на юг)
-##   Подъезд  x  0.6..6.4,  z 11..15
+##   Зал      x  3.5..10.5, z -4.5..3    (дверь из спальни на x=3.5, балкон на север)
+##   Подъезд  x  0.6..9.0,  z 11..15     (три этажа: y = 0, -3.25, -6.5; марши вдоль X)
 ## Квартира на 3-м этаже: за окнами двор (земля на y = -6.5).
 
 const Shower = preload("res://scripts/objects/shower.gd")
@@ -28,6 +30,15 @@ var _keys: Node3D
 var _has_keys := false
 var _keys_revealed := false
 var _trim_mat: StandardMaterial3D
+var _wave_started := false
+var _wave_left := 0
+var _wave_barrier: StaticBody3D
+var _tv_screen: MeshInstance3D
+var _keys_marker: Node3D
+var _boss_ready := false
+
+const V3 := "v3/"
+const FLOOR_Y := [0.0, -3.25, -6.5]
 
 
 func _init() -> void:
@@ -46,12 +57,16 @@ func build() -> void:
 	_build_corridor()
 	_build_bathroom()
 	_build_kitchen()
-	_build_landing()
+	_build_living_room()
+	_build_stairwell()
+	map_rect = Rect2(-4.0, -6.5, 15.5, 22.0)
+	map_height = 2.9
 
 
 func after_spawn() -> void:
 	player.ult_passive = 3.0
 	hud.show_message("Тома проснулась. Пора в рехаб! Найди выход — дверь в конце коридора", 5.0)
+	_keys_marker = add_objective(Vector3(2.5, 0, 10.6))
 
 
 # ================================================================ материалы
@@ -130,7 +145,6 @@ func _build_shell() -> void:
 	_room(-1.6, 1.6, 3.0, 6.6, _m("bath_floor", 1.2, 0.3), ceiling)
 	_room(1.6, 3.4, 3.0, 11.0, _m("parquet", 2.4, 0.5), ceiling)
 	_room(3.4, 7.8, 3.0, 8.0, _m("linoleum", 1.5, 0.6), ceiling)
-	_room(0.6, 6.4, 11.0, 15.0, _m("concrete", 2.5, 0.9), _m("concrete", 3.0))
 	# заделываем углы между комнатами (за ванной и кухней) — чтобы не было щелей в «пустоту»
 	_room(-1.6, 1.6, 6.6, 11.0, _m("concrete", 3.0), ceiling)
 	_room(3.4, 7.8, 8.0, 11.0, _m("concrete", 3.0), ceiling)
@@ -138,10 +152,11 @@ func _build_shell() -> void:
 	# --- спальня
 	_wall(Vector2(-3.6, -3.0), Vector2(3.6, -3.0), outside, wallpaper)                        # север
 	_wall(Vector2(-3.5, -3.0), Vector2(-3.5, 3.0), outside, wallpaper, [[-0.7, 0.7, WIN_BOTTOM, WIN_TOP]])   # запад, окно
-	_wall(Vector2(3.5, -3.0), Vector2(3.5, 3.0), wallpaper, outside)                          # восток
+	var green_wp := tex_mat(T2 + "wallpaper_albedo.png", 1.6, Color(0.72, 0.95, 0.86), 0.85)
+	_wall(Vector2(3.5, -3.0), Vector2(3.5, 3.0), wallpaper, green_wp, [[-0.6, 0.4, 0.0, DOOR_H]])   # восток, дверь в зал
 	_wall(Vector2(-3.6, 3.0), Vector2(1.6, 3.0), wallpaper, tiles)                            # юг (за ним ванная)
 	_wall(Vector2(1.6, 3.0), Vector2(3.4, 3.0), wallpaper, white, [[1.95, 2.95, 0.0, DOOR_H]])   # дверь в коридор
-	_wall(Vector2(3.4, 3.0), Vector2(7.9, 3.0), outside, mint)                                # север кухни
+	_wall(Vector2(3.4, 3.0), Vector2(7.9, 3.0), green_wp, mint)                               # север кухни (за ней зал)
 	# --- ванная
 	_wall(Vector2(-1.6, 3.0), Vector2(-1.6, 6.6), outside, tiles)
 	_wall(Vector2(-1.7, 6.6), Vector2(1.7, 6.6), tiles, outside)
@@ -154,16 +169,16 @@ func _build_shell() -> void:
 	# --- кухня
 	_wall(Vector2(7.8, 3.0), Vector2(7.8, 8.0), mint, outside)
 	_wall(Vector2(3.4, 8.0), Vector2(7.9, 8.0), mint, outside, [[4.9, 6.3, WIN_BOTTOM, WIN_TOP]])
-	# --- подъезд
-	_wall(Vector2(0.6, 11.0), Vector2(1.5, 11.0), outside, soviet, [], false)
-	_wall(Vector2(3.5, 11.0), Vector2(6.4, 11.0), outside, soviet, [], false)
-	_wall(Vector2(0.6, 11.0), Vector2(0.6, 15.0), outside, soviet, [], false)
-	_wall(Vector2(6.4, 11.0), Vector2(6.4, 15.0), soviet, outside, [], false)
-	_wall(Vector2(0.5, 15.0), Vector2(6.5, 15.0), soviet, outside, [], false)
+	# --- зал
+	_room(3.5, 10.5, -4.5, 3.0, _m("parquet", 2.4, 0.5), ceiling)
+	_wall(Vector2(3.5, -4.6), Vector2(10.6, -4.6), outside, green_wp, [[7.1, 7.9, 0.0, DOOR_H + 0.05], [8.3, 9.7, WIN_BOTTOM, WIN_TOP]])   # север: балкон
+	_wall(Vector2(10.5, -4.5), Vector2(10.5, 3.0), green_wp, outside, [[-2.2, -0.6, WIN_BOTTOM, WIN_TOP]])   # восток, окно
+	_wall(Vector2(3.5, -4.6), Vector2(3.5, -3.0), outside, green_wp)
+	_wall(Vector2(7.8, 3.0), Vector2(10.6, 3.0), green_wp, outside)
 
 	# свет: потолочные лампы (днём горят слабо и тепло)
 	for spec in [[Vector3(0, H, 0.3), 0.7, 6.0], [Vector3(0, H, 4.8), 0.6, 4.0], [Vector3(2.5, H, 5.0), 0.8, 4.5],
-			[Vector3(2.5, H, 9.0), 0.8, 4.5], [Vector3(3.5, H, 13.0), 1.1, 6.0]]:
+			[Vector3(2.5, H, 9.0), 0.8, 4.5]]:
 		add_light(spec[0] - Vector3(0, 0.35, 0), Color(1, 0.93, 0.84), spec[1], spec[2], false)
 		add_prop(M + "ceiling_lamp", spec[0], Vector3.ONE, 0.0, false)
 
@@ -176,7 +191,9 @@ func _build_outside() -> void:
 	add_box(Vector3(-10, g + 0.01, 10), Vector3(6, 0.42, 80), _m("asphalt", 4.0, 0.9))
 	add_box(Vector3(5, g + 0.01, 25), Vector3(60, 0.42, 6), _m("asphalt", 4.0, 0.9))
 	# наш дом снаружи (стена ниже нашего этажа)
-	add_box(Vector3(2.2, g / 2.0 - 0.15, 6), Vector3(12, -g, 18.5), _m("panel_facade", 6.0))
+	add_box(Vector3(3.45, g / 2.0 - 0.15, 3.15), Vector3(14.5, -g, 15.7), _m("panel_facade", 6.0))
+	# балконная плита зала
+	add_box(Vector3(8.0, -0.12, -5.6), Vector3(3.4, 0.24, 2.0), _m("concrete", 2.0))
 	# соседние пятиэтажки — низкие, чтобы не закрывать солнце
 	for spec in [[Vector3(-38, 0, 0), Vector3(12, 15, 50)], [Vector3(10, 0, 48), Vector3(50, 15, 12)]]:
 		var size: Vector3 = spec[1]
@@ -211,6 +228,7 @@ func _build_bedroom() -> void:
 	boss.said.connect(hud.show_message)
 	boss.hp_changed.connect(hud.set_boss_hp)
 	boss.defeated.connect(_on_boss_defeated)
+	add_trigger(Vector3(0, 1.0, 0), Vector3(6.6, 2.4, 5.6), _on_bedroom_enter, false)
 
 	for x in [-1.32, 1.32]:
 		add_prop(M + "nightstand", Vector3(x, 0, -2.65), Vector3(0.45, 0.6, 0.4))
@@ -255,15 +273,17 @@ func _on_door_touch(_p: Node) -> void:
 		return
 	if not _keys_revealed:
 		_keys_revealed = true
-		hud.show_message("Дверь закрыта. Где ключи?.. Наверное, на тумбочке у кровати", 4.0)
+		hud.show_message("Дверь закрыта. Где ключи?.. Кажется, в зале на «стенке» (через спальню)", 4.5)
 		_spawn_keys()
 	else:
-		hud.show_message("Ключи на тумбочке у кровати", 2.5)
+		hud.show_message("Ключи в зале на «стенке»", 2.5)
 
 
 func _spawn_keys() -> void:
 	_keys = Node3D.new()
-	_keys.position = Vector3(1.32, 0.66, -2.6)
+	_keys.position = Vector3(7.0, 2.36, -4.15)
+	if is_instance_valid(_keys_marker):
+		_keys_marker.position = Vector3(7.0, 0, -3.5)
 	var ring := Util.box(Vector3(0.12, 0.02, 0.05), Color(1, 0.85, 0.2))
 	_keys.add_child(ring)
 	_keys.add_child(Util.box(Vector3(0.04, 0.02, 0.12), Color(0.85, 0.85, 0.9), Vector3(0.05, 0, 0.05)))
@@ -274,15 +294,24 @@ func _spawn_keys() -> void:
 	_keys.add_child(glow)
 	_keys.add_child(Util.label3d("КЛЮЧИ", Vector3(0, 0.35, 0), 28))
 	add_child(_keys)
-	add_trigger(_keys.position, Vector3(1.4, 1.6, 1.4), _on_keys_taken)
+	add_trigger(_keys.position, Vector3(1.4, 1.2, 1.2), _on_keys_taken)
 
 
 func _on_keys_taken(_p: Node) -> void:
 	_has_keys = true
 	_keys.queue_free()
-	Game.give_item("Ключи от квартиры")
+	Game.give_item("keys")
+	_boss_ready = true
+	if is_instance_valid(_keys_marker):
+		_keys_marker.position = Vector3(0, 0, 0)
+	hud.show_message("Ключи у Томы! Но из спальни доносится храп... кровать не хочет её отпускать", 4.5)
+
+
+func _on_bedroom_enter(_p: Node) -> void:
+	if not _boss_ready or boss.state != BossBed.State.SLEEP:
+		return
 	player.set_checkpoint(Vector3(0, 1.0, 1.8))
-	hud.show_boss("КРОВАТЬ", BossBed.MAX_HP)
+	hud.show_boss("КРОВАТЬ-ЛЕНТЯЙКА", BossBed.MAX_HP, BossBed.TIER, BossBed.LEVEL)
 	boss.wake_up()
 
 
@@ -290,6 +319,8 @@ func _on_boss_defeated() -> void:
 	hud.hide_boss()
 	Game.add_bueno(10)
 	_door.queue_free()
+	if is_instance_valid(_keys_marker):
+		_keys_marker.position = Vector3(2.5, -6.5, 14.5)
 	await get_tree().create_timer(2.5).timeout
 	hud.show_message("Дверь открыта! Беги к выходу в конце коридора", 4.0)
 
@@ -365,10 +396,204 @@ func _build_kitchen() -> void:
 	add_sign(Vector3(5.6, 2.6, 3.4), "ТАРАКАНЫ! Бей: F / ЛКМ", 26)
 
 
-# ================================================================ подъезд
+# ================================================================ зал (тараканий набег, ключи)
 
-func _build_landing() -> void:
-	add_prop(M + "mailboxes", Vector3(6.25, 1.4, 13.0), Vector3.ONE, -90.0, false)
-	add_prop(M + "radiator", Vector3(1.0, 0, 13.5), Vector3(0.8, 0.7, 0.1), 90.0)
-	add_sign(Vector3(3.5, 2.4, 14.85), "3 ЭТАЖ", 40)
-	add_trigger(Vector3(3.5, 1.0, 13.8), Vector3(4.0, 2.0, 1.6), func(_p: Node) -> void: complete_level("КВАРТИРА ПРОЙДЕНА!"))
+func _build_living_room() -> void:
+	# «стенка» у северной стены — на ней ключи (после того как Тома дёрнет дверь)
+	add_prop(V3 + "sideboard", Vector3(5.6, 0, -4.2), Vector3(2.6, 2.2, 0.5))
+	add_prop(V3 + "wall_carpet", Vector3(4.3, 1.55, 0.6), Vector3.ONE, 90.0, false)     # ковёр на стене (спальня за ней)
+	add_prop(V3 + "sofa", Vector3(4.05, 0, 0.6), Vector3(0.9, 0.85, 2.2), 90.0)
+	add_prop(V3 + "coffee_table", Vector3(5.4, 0, 0.6), Vector3(0.6, 0.5, 1.1), 90.0)
+	add_prop(V3 + "armchair", Vector3(6.5, 0, 2.2), Vector3(0.85, 0.9, 0.85), 180.0)
+	add_prop(V3 + "tv_stand", Vector3(9.95, 0, 0.6), Vector3(0.5, 0.55, 0.9), -90.0)
+	var tv := add_prop(V3 + "crt_tv", Vector3(9.95, 0.55, 0.6), Vector3(0.55, 0.6, 0.62), -90.0)
+	_tv_screen = _find_mesh_with(tv, "crt_screen")
+	add_prop(V3 + "ficus", Vector3(10.0, 0, 2.5), Vector3(0.4, 1.5, 0.4))
+	add_prop(V3 + "chandelier", Vector3(7.0, H, -0.8), Vector3.ONE, 0.0, false)
+	add_light(Vector3(7.0, H - 0.8, -0.8), Color(1, 0.9, 0.75), 0.9, 6.0)
+	add_prop(V3 + "balcony_door", Vector3(7.5, 0, -4.55), Vector3.ONE, 0.0, false)
+	add_prop(M + "window", Vector3(9.0, WIN_BOTTOM, -4.57), Vector3(1.6, 0.05, 0.4), 0.0, false)
+	add_prop(M + "window", Vector3(10.47, WIN_BOTTOM, -1.4), Vector3(1.6, 0.05, 0.4), -90.0, false)
+	add_prop(M + "radiator", Vector3(10.33, 0, -1.4), Vector3(0.8, 0.7, 0.1), -90.0)
+	add_prop(M + "rug", Vector3(6.6, 0, 0.4), Vector3.ONE, 90.0, false)
+	add_bueno_line(Vector3(5.4, 0.8, -0.2), Vector3(5.4, 0.8, 1.4), 3)
+	add_bueno(Vector3(10.0, 1.9, 2.5), true)       # на фикусе: кресло → прыжок
+	add_item("tape", Vector3(6.5, 0.9, 2.2))        # изолента на кресле
+	add_sign(Vector3(3.62, 2.6, -0.1), "ЗАЛ", 30)
+
+	# балкон: бельё, хлам, гвозди
+	var rail_mat := Util.make_mat(Color(0.85, 0.85, 0.82))
+	add_box(Vector3(8.0, 0.55, -6.55), Vector3(3.4, 1.1, 0.08), rail_mat)
+	add_box(Vector3(6.35, 0.55, -5.6), Vector3(0.08, 1.1, 2.0), rail_mat)
+	add_box(Vector3(9.65, 0.55, -5.6), Vector3(0.08, 1.1, 2.0), rail_mat)
+	add_prop(M + "laundry_basket", Vector3(9.1, 0, -5.9), Vector3(0.5, 0.5, 0.5))
+	add_prop(V3 + "paint_buckets", Vector3(6.9, 0, -6.1), Vector3(0.7, 0.4, 0.5), 0.0)
+	add_item("nails", Vector3(8.0, 0.3, -6.0), 3)
+	for x in [6.6, 9.4]:
+		add_deco(Util.cylinder(0.02, 1.6, Color(0.8, 0.8, 0.8)), Vector3(x, 1.9, -5.6))
+	for i in 4:
+		var cloth := Util.box(Vector3(0.45, 0.6, 0.02), [Color(1, 0.6, 0.75), Color(0.6, 0.85, 1), Color(1, 0.95, 0.6), Color(0.7, 1, 0.75)][i])
+		add_deco(cloth, Vector3(6.9 + i * 0.7, 2.2, -5.6))
+
+	# набег тараканов при входе в зал
+	add_trigger(Vector3(6.8, 1.0, -0.8), Vector3(6.0, 2.4, 6.6), _on_living_enter)
+
+
+func _find_mesh_with(n: Node, mat_name: String) -> MeshInstance3D:
+	for m in n.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		for i in mi.get_surface_override_material_count():
+			var mat := mi.mesh.surface_get_material(i)
+			if mat and mat.resource_name == mat_name:
+				return mi
+	return null
+
+
+func _on_living_enter(_p: Node) -> void:
+	if _wave_started:
+		return
+	_wave_started = true
+	# дверь в спальню закрывается невидимой стенкой, пока все тараканы не перебиты
+	_wave_barrier = add_box(Vector3(3.5, 1.1, -0.1), Vector3(0.3, 2.2, 1.1), Color.WHITE)
+	_wave_barrier.get_child(0).visible = false
+	hud.show_big("ТАРАКАНИЙ НАБЕГ!", 1.6)
+	hud.show_message("Телевизор включился сам... из-под дивана лезут тараканы! Перекат — Ctrl/◯", 4.0)
+	if _tv_screen:
+		var glow := StandardMaterial3D.new()
+		glow.albedo_color = Color(0.7, 0.9, 1.0)
+		glow.emission_enabled = true
+		glow.emission = Color(0.6, 0.85, 1.0)
+		glow.emission_energy_multiplier = 3.0
+		_tv_screen.material_override = glow
+	add_light(Vector3(9.4, 1.0, 0.6), Color(0.6, 0.85, 1.0), 1.2, 4.0)
+	_spawn_wave([Vector3(4.6, 0.3, -0.6), Vector3(4.6, 0.3, 1.9), Vector3(5.2, 0.3, -3.6), Vector3(8.6, 0.3, 1.4)])
+	await get_tree().create_timer(6.0).timeout
+	_spawn_wave([Vector3(9.4, 0.3, -2.8), Vector3(8.0, 0.3, 2.4), Vector3(5.6, 0.3, 2.4), Vector3(9.6, 0.3, 2.0)])
+
+
+func _spawn_wave(points: Array) -> void:
+	for p in points:
+		var e := add_normis(p, "", Color(0.35, 0.2, 0.1), 0.42)
+		e.hp = 2.0
+		e.max_hp = 2.0
+		e.chase_radius = 12.0
+		e._calm = 0.3
+		_wave_left += 1
+		e.defeated.connect(_on_wave_enemy_dead)
+
+
+func _on_wave_enemy_dead() -> void:
+	_wave_left -= 1
+	if _wave_left <= 0 and is_instance_valid(_wave_barrier):
+		_wave_barrier.queue_free()
+		Game.add_bueno(5)
+		hud.show_message("Набег отбит! +5 Bueno" + ("" if _keys_revealed else ". Теперь — к выходу"), 3.0)
+
+
+# ================================================================ подъезд: три этажа вниз
+
+## Марш лестницы вдоль X: от (xa, ya) до (xb, yb), ширина z0..z1. Видимые ступени + скрытый пандус.
+func _flight(xa: float, xb: float, z0: float, z1: float, ya: float, yb: float, mat: Material) -> void:
+	var n := 11
+	var run := xb - xa
+	var step := run / n
+	var rise := (ya - yb) / n
+	for i in n:
+		var top := ya - rise * (i + 1)
+		var cx := xa + step * (i + 0.5)
+		var st := Util.box(Vector3(absf(step) + 0.01, rise + 0.12, z1 - z0), Color.WHITE)
+		st.material_override = mat
+		add_deco(st, Vector3(cx, top + rise * 0.5 - 0.06, (z0 + z1) / 2.0))
+	# наклонная плита снизу (видно с нижнего этажа) + коллизия-пандус по кромкам ступеней
+	var length := sqrt(run * run + (ya - yb) * (ya - yb))
+	var phi := atan2(yb - ya, run)
+	var normal := Vector3(-sin(phi), cos(phi), 0)
+	var mid := Vector3((xa + xb) / 2.0, (ya + yb) / 2.0, (z0 + z1) / 2.0)
+	var ramp := add_box(mid - normal * 0.16, Vector3(length, 0.3, z1 - z0), Color.WHITE, Vector3(0, 0, rad_to_deg(phi)))
+	ramp.get_child(0).visible = false
+	var slab := Util.box(Vector3(length, 0.2, z1 - z0), Color.WHITE)
+	slab.material_override = _m("concrete", 2.5)
+	add_deco(slab, mid - normal * 0.32, Vector3(0, 0, rad_to_deg(phi)))
+	# перила со стороны пролёта
+	var rz := z1 - 0.05 if z1 < 13.0 else z0 + 0.05
+	var rail := add_prop(V3 + "railing", mid + Vector3(0, 0.0, 0) + Vector3(0, 0, rz - mid.z), Vector3.ONE, 0.0, false)
+	rail.rotation_degrees.z = rad_to_deg(phi)
+	rail.scale.x = length / 3.0
+
+
+func _slab(x0: float, x1: float, z0: float, z1: float, y: float, mat: Material) -> void:
+	add_box(Vector3((x0 + x1) / 2.0, y - 0.15, (z0 + z1) / 2.0), Vector3(x1 - x0, 0.3, z1 - z0), mat)
+
+
+func _build_stairwell() -> void:
+	var soviet := tex_mat(T2 + "soviet_wall_albedo.png", 2.5, Color.WHITE, 0.8)
+	var tiles := _m("concrete", 2.5, 0.9)
+	var steps := _m("concrete", 1.2, 0.9)
+	var outside := _m("panel_facade", 6.0)
+	var top := H
+	var bottom := FLOOR_Y[2]
+	var hh := top - bottom
+	var cy := (top + bottom) / 2.0
+	# шахта: стены от низа до верха
+	add_box(Vector3(0.5, cy, 13.0), Vector3(0.2, hh, 4.2), soviet)            # запад
+	add_box(Vector3(9.1, cy, 13.0), Vector3(0.2, hh, 4.2), soviet)            # восток
+	add_box(Vector3(4.8, cy, 15.1), Vector3(8.8, hh, 0.2), soviet)            # юг
+	add_box(Vector3(6.25, cy, 10.9), Vector3(5.9, hh, 0.2), soviet)           # север (за кухней)
+	add_box(Vector3(1.9, bottom / 2.0, 10.9), Vector3(2.8, -bottom, 0.2), soviet)   # север под квартирой
+	add_box(Vector3(1.0, H / 2.0, 10.9), Vector3(1.0, H, 0.2), soviet)          # север у нашей двери
+	add_box(Vector3(4.8, top + 0.15, 13.0), Vector3(8.8, 0.3, 4.4), _m("concrete", 3.0))   # потолок
+	# снаружи дом продолжается вокруг подъезда
+	add_box(Vector3(4.8, cy - 0.2, 15.35), Vector3(9.2, hh + 0.4, 0.3), outside)
+
+	_slab(0.6, 9.0, 11.0, 15.0, FLOOR_Y[2], tiles)     # пол первого этажа целиком
+	# площадки этажей (x 0.6..3.6) и промежуточные (x 6.6..9.0)
+	for f in 3:
+		if f < 2:
+			_slab(0.6, 3.6, 11.0, 15.0, FLOOR_Y[f], tiles)
+		add_light(Vector3(2.0, FLOOR_Y[f] + 2.7, 13.0), Color(1, 0.92, 0.75), 0.9, 5.5)
+		add_deco(Util.box(Vector3(0.3, 0.06, 0.3), Color(1, 0.95, 0.8)), Vector3(2.0, FLOOR_Y[f] + 3.1, 13.0))
+		add_sign(Vector3(0.75, FLOOR_Y[f] + 2.4, 13.0), "%d ЭТАЖ" % (3 - f), 34).rotation_degrees.y = 90.0
+	for f in 2:
+		var mid_y: float = (FLOOR_Y[f] + FLOOR_Y[f + 1]) / 2.0
+		_slab(6.6, 9.0, 11.0, 15.0, mid_y, tiles)
+		add_prop(M + "window", Vector3(9.0, mid_y + WIN_BOTTOM, 13.0), Vector3(1.6, 0.05, 0.4), -90.0, false)
+		add_light(Vector3(8.3, mid_y + 1.8, 13.0), Color(0.95, 0.97, 1.0), 0.8, 5.0)
+		# марши: вниз по южной половине → площадка → назад по северной (между ними — пролёт 1 м)
+		_flight(3.6, 6.6, 13.5, 15.0, FLOOR_Y[f], mid_y, steps)
+		_flight(6.6, 3.6, 11.0, 12.5, mid_y, FLOOR_Y[f + 1], steps)
+
+	# --- 3 этаж (наш)
+	add_prop(V3 + "neighbor_door", Vector3(0.62, FLOOR_Y[0], 13.6), Vector3.ONE, 90.0, false)
+	add_bueno_line(Vector3(4.0, -0.2, 14.25), Vector3(6.2, -1.4, 14.25), 4)
+	# прыжок в пролёт: золотой Bueno висит посередине «колодца»
+	add_bueno(Vector3(5.1, -2.6, 13.0), true)
+	add_sign(Vector3(5.1, 1.2, 13.0), "↓ прыгни в пролёт ↓", 22)
+	# промежуточная 3→2: окно, изолента на подоконнике, тараканы
+	add_item("tape", Vector3(8.75, -1.625 + 1.0, 13.0))
+	add_normis(Vector3(7.6, -1.3, 12.0), "", Color(0.35, 0.2, 0.1), 0.35)
+	add_normis(Vector3(7.8, -1.3, 14.2), "", Color(0.35, 0.2, 0.1), 0.35)
+	# --- 2 этаж: у соседей ремонт
+	add_prop(V3 + "neighbor_door", Vector3(0.62, FLOOR_Y[1], 12.2), Vector3.ONE, 90.0, false)
+	add_prop(V3 + "neighbor_door", Vector3(1.9, FLOOR_Y[1], 14.98), Vector3.ONE, 180.0, false)
+	add_prop(V3 + "paint_buckets", Vector3(1.2, FLOOR_Y[1], 14.3), Vector3(0.7, 0.4, 0.5), 0.0)
+	add_prop(V3 + "wood_planks", Vector3(2.4, FLOOR_Y[1], 11.5), Vector3(3.0, 0.15, 0.7), 0.0)
+	add_item("nails", Vector3(1.5, FLOOR_Y[1] + 0.3, 13.0), 2)
+	add_sign(Vector3(1.9, FLOOR_Y[1] + 2.5, 14.9), "ТИШИНА! ИДЁТ РЕМОНТ", 26)
+	var sosed := add_normis(Vector3(2.6, FLOOR_Y[1] + 1.0, 13.6), "", Color(0.55, 0.15, 0.15))
+	sosed.hp = 4.0
+	sosed.max_hp = 4.0
+	sosed.chase_radius = 7.0
+	add_checkpoint(Vector3(2.0, FLOOR_Y[1] + 1.2, 13.0), Vector3(2.8, 2.4, 3.6))
+	add_bueno_line(Vector3(6.2, -4.0, 14.25), Vector3(4.0, -5.2, 14.25), 4)
+	# --- 1 этаж: почтовые ящики, пацаны у выхода
+	add_prop(M + "mailboxes", Vector3(0.75, FLOOR_Y[2] + 1.4, 12.6), Vector3.ONE, 90.0, false)
+	add_prop(M + "radiator", Vector3(3.3, FLOOR_Y[2], 14.85), Vector3(0.8, 0.7, 0.1), 180.0)
+	for p in [Vector3(1.4, FLOOR_Y[2] + 1.0, 14.0), Vector3(3.0, FLOOR_Y[2] + 1.0, 12.0)]:
+		var e := add_normis(p, "", Color(0.2, 0.25, 0.5))
+		e.chase_radius = 6.0
+	add_item("seeds", Vector3(2.2, FLOOR_Y[2] + 0.3, 11.6))
+	# выход: дверь подъезда в южной стене
+	add_prop(V3 + "neighbor_door", Vector3(1.5, FLOOR_Y[2], 14.98), Vector3.ONE, 180.0, false)
+	add_sign(Vector3(1.5, FLOOR_Y[2] + 2.45, 14.9), "ВЫХОД ВО ДВОР", 30)
+	add_trigger(Vector3(1.5, FLOOR_Y[2] + 1.0, 14.4), Vector3(1.4, 2.0, 1.0),
+		func(_p: Node) -> void: complete_level("КВАРТИРА ПРОЙДЕНА!"))

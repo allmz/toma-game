@@ -33,8 +33,10 @@ func _physics_process(delta: float) -> void:
 
 func _on_body_entered(body: Node) -> void:
 	if body.is_in_group("player"):
-		if not body.is_gnome:
-			body.take_damage(damage, velocity)
+		if body.get("invulnerable"):
+			body.take_damage(damage, velocity)    # перекат: снаряд пролетает насквозь (+идеальный уворот)
+			return
+		body.take_damage(damage, velocity)
 		queue_free()
 	elif body is StaticBody3D and lifetime < 3.7:
 		queue_free()

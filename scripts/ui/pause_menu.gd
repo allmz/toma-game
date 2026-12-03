@@ -1,7 +1,10 @@
 extends CanvasLayer
 ## Пауза по Esc/P: продолжить, начать уровень заново, карта, главное меню.
 
+const UIStyle = preload("res://scripts/ui/ui_style.gd")
+
 var _root: Control
+var _first: Control
 
 
 func _ready() -> void:
@@ -13,40 +16,39 @@ func _ready() -> void:
 	add_child(_root)
 
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.6)
+	dim.color = Color(0.06, 0.03, 0.14, 0.7)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(dim)
 
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_CENTER)
-	box.offset_left = -170
-	box.offset_right = 170
-	box.offset_top = -170
-	box.offset_bottom = 170
-	box.add_theme_constant_override("separation", 12)
+	box.offset_left = -230
+	box.offset_right = 230
+	box.offset_top = -260
+	box.offset_bottom = 260
+	box.add_theme_constant_override("separation", 16)
 	_root.add_child(box)
 
-	var title := Label.new()
-	title.text = "ПАУЗА"
-	var ls := LabelSettings.new()
-	ls.font_size = 54
-	ls.outline_size = 10
-	ls.outline_color = Color.BLACK
-	title.label_settings = ls
+	var title := UIStyle.label("ПАУЗА", 72, UIStyle.CREAM, 900)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
-
+	var cols := [UIStyle.PINK, UIStyle.PURPLE, UIStyle.TIFFANY.darkened(0.25), UIStyle.PURPLE.darkened(0.2)]
+	var i := 0
 	for spec in [["Продолжить", _resume], ["Заново", _restart], ["Карта города", _to_map], ["Главное меню", _to_menu]]:
-		var b := Button.new()
-		b.text = spec[0]
-		b.custom_minimum_size = Vector2(340, 52)
-		b.add_theme_font_size_override("font_size", 24)
+		var b := UIStyle.button(spec[0], cols[i], 28, 460)
 		b.pressed.connect(spec[1])
 		box.add_child(b)
+		i += 1
+	_first = box.get_child(1)
+	var tip := UIStyle.label("F9 — качество графики   F3 — FPS", 16, Color(1, 1, 1, 0.6), 500, "Rubik")
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(tip)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
+		if get_tree().paused and not _root.visible:
+			return    # открыто что-то другое (инвентарь)
 		if _root.visible:
 			_resume()
 		else:
@@ -58,6 +60,8 @@ func _open() -> void:
 	_root.visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if _first:
+		_first.grab_focus()
 
 
 func _resume() -> void:

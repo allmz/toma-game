@@ -1,6 +1,7 @@
 extends StaticBody3D
-## Босс «Кровать». Цикл: ЗАТЯГИВАЕТ (тянет Тому к себе) → ПОДУШКИ (кидается) → УСТАЛА (можно бить).
-## Бить можно только когда устала. На половине HP злится: тянет сильнее и кидает больше подушек.
+## Босс «Кровать» — уровень «ИЗИ» (обучающий, но не подарок).
+## Цикл: ЗАТЯГИВАЕТ → ПОДУШКИ → ПРЫЖОК (красный круг — откатись!) → УСТАЛА (можно бить).
+## На половине HP злится: тянет сильнее, подушки веером, прыгает дважды, устаёт короче.
 
 signal hp_changed(hp: float)
 signal defeated
@@ -8,11 +9,22 @@ signal said(text: String)
 
 const Util = preload("res://scripts/core/util.gd")
 const Projectile = preload("res://scripts/objects/projectile.gd")
+const AoeMarker = preload("res://scripts/objects/aoe_marker.gd")
 
-const MAX_HP := 12.0
-enum State { SLEEP, INTRO, SUCK, PILLOWS, TIRED, DEAD }
+const MAX_HP := 16.0
+const TIER := "ИЗИ"
+const LEVEL := 1
+const ROOM := Rect2(-1.6, -1.2, 3.2, 2.8)      # куда кровать может прыгать (x, z)
+enum State { SLEEP, INTRO, SUCK, PILLOWS, SLAM, TIRED, DEAD }
 
 var hp := MAX_HP
+var max_hp := MAX_HP
+var _frozen := 0.0
+var _slams_left := 0
+var _slam_from := Vector3.ZERO
+var _slam_to := Vector3.ZERO
+var _slam_t := 0.0
+const SLAM_TIME := 1.05
 var state := State.SLEEP
 var _t := 0.0
 var _pillows_left := 0
@@ -111,7 +123,7 @@ func wake_up() -> void:
 
 
 func _angry() -> bool:
-	return hp <= MAX_HP / 2.0
+	return hp <= max_hp / 2.0
 
 
 func _set_state(s: State) -> void:
@@ -123,10 +135,12 @@ func _set_state(s: State) -> void:
 			_t = 3.5
 			said.emit("Кровать затягивает! Беги со спринтом (Shift)!")
 		State.PILLOWS:
-			_pillows_left = 5 if _angry() else 3
+			_pillows_left = 4 if _angry() else 3
 			_pillow_cd = 0.3
+		State.SLAM:
+			_start_slam()
 		State.TIRED:
-			_t = 3.0
+			_t = 2.2 if _angry() else 2.8
 			said.emit("Кровать устала — бей её!")
 
 
@@ -135,6 +149,9 @@ func _physics_process(delta: float) -> void:
 	if state == State.SLEEP or state == State.DEAD:
 		return
 	if _player == null or not is_instance_valid(_player):
+		return
+	if _frozen > 0.0:
+		_frozen -= delta
 		return
 	_t -= delta
 
@@ -166,12 +183,60 @@ func _physics_process(delta: float) -> void:
 			if _pillow_cd <= 0.0:
 				_throw_pillow()
 				_pillows_left -= 1
-				_pillow_cd = 0.5 if _angry() else 0.7
+				_pillow_cd = 0.55 if _angry() else 0.75
 				if _pillows_left <= 0:
-					_set_state(State.TIRED)
+					_slams_left = 2 if _angry() else 1
+					_set_state(State.SLAM)
+		State.SLAM:
+			_slam_t += delta
+			var k := clampf(_slam_t / SLAM_TIME, 0.0, 1.0)
+			var pos := _slam_from.lerp(_slam_to, k)
+			pos.y = _slam_from.y + sin(k * PI) * 2.6
+			global_position = pos
+			if k >= 1.0:
+				_land()
 		State.TIRED:
 			if _t <= 0.0:
 				_set_state(State.SUCK)
+
+
+func _start_slam() -> void:
+	## Прыжок туда, где стоит Тома: сначала красный круг, через SLAM_TIME — приземление.
+	_slam_t = 0.0
+	_slam_from = global_position
+	var target: Vector3 = _player.global_position
+	_slam_to = Vector3(clampf(target.x, ROOM.position.x, ROOM.end.x), _slam_from.y,
+		clampf(target.z, ROOM.position.y, ROOM.end.y))
+	var m := AoeMarker.new()
+	m.radius = 2.1 * _scale
+	m.delay = SLAM_TIME
+	m.damage = 22.0
+	m.color = Color(1.0, 0.3, 0.45)
+	get_parent().add_child(m)
+	m.global_position = _slam_to + Vector3(0, 0.02, 0)
+	if _slams_left == (2 if _angry() else 1):
+		said.emit("Кровать прыгает! Откатись из красного круга (◯ / Ctrl)")
+
+
+func _land() -> void:
+	global_position = _slam_to
+	_visual.scale = Vector3(1.15, 0.75, 1.15) * _scale
+	create_tween().tween_property(_visual, "scale", Vector3.ONE * _scale, 0.25).set_trans(Tween.TRANS_ELASTIC)
+	_slams_left -= 1
+	if _slams_left > 0:
+		_start_slam()
+	else:
+		_set_state(State.TIRED)
+
+
+func freeze(t: float) -> void:
+	_frozen = t
+
+
+func take_percent(frac: float) -> void:
+	if state == State.SLEEP or state == State.DEAD:
+		return
+	_damage(max_hp * frac)
 
 
 func _throw_pillow() -> void:
@@ -181,30 +246,48 @@ func _throw_pillow() -> void:
 	p.damage = 10.0
 	var from := global_position + Vector3(0, 1.6, -0.6)
 	var target: Vector3 = _player.global_position + Vector3(_player.velocity.x, 0, _player.velocity.z) * 0.6
-	var t := 1.1
+	var t := 1.0
 	p.fall_gravity = 12.0
 	p.velocity = Projectile.aim(from, target, t, p.fall_gravity)
 	get_parent().add_child(p)
 	p.global_position = from
+	if _angry():
+		# во второй фазе — веером по три
+		var right := Vector3.UP.cross(target - from).normalized()
+		for side in [-1.6, 1.6]:
+			var q := Projectile.new()
+			q.mesh = Util.box(Vector3(0.6, 0.18, 0.4), Color(1, 0.97, 0.94))
+			q.damage = 8.0
+			q.fall_gravity = 12.0
+			q.velocity = Projectile.aim(from, target + right * side, t, q.fall_gravity)
+			get_parent().add_child(q)
+			q.global_position = from
 
 
-func take_hit(_dir: Vector3, dmg := 1) -> void:
+func take_hit(_dir: Vector3, dmg := 1.0) -> void:
 	if state != State.TIRED:
 		if state != State.SLEEP and state != State.DEAD and _soft_msg_cd <= 0.0:
 			_soft_msg_cd = 1.5
 			said.emit("Слишком мягко! Жди, пока кровать устанет")
 		return
+	_damage(dmg)
+
+
+func _damage(dmg: float) -> void:
+	var was := hp
 	hp = maxf(hp - dmg, 0.0)
 	hp_changed.emit(hp)
 	_visual.scale = Vector3(1.08, 0.9, 1.08) * _scale
 	create_tween().tween_property(_visual, "scale", Vector3.ONE * _scale, 0.15)
 	if hp <= 0.0:
 		_die()
-	elif _angry() and hp + dmg > MAX_HP / 2.0:
-		said.emit("Кровать ЗЛИТСЯ!")
+	elif _angry() and was > max_hp / 2.0:
+		said.emit("Кровать ЗЛИТСЯ! Подушки веером, прыгает дважды!")
 
 
 func _die() -> void:
+	if state == State.SLAM:
+		global_position.y = _slam_from.y
 	state = State.DEAD
 	_eyes.visible = false
 	_mouth.visible = false

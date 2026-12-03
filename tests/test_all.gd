@@ -30,6 +30,7 @@ func _ready() -> void:
 	if which.is_empty() or "apartment" in which: await test_apartment()
 	if which.is_empty() or "yard" in which: await test_yard()
 	if which.is_empty() or "race" in which: await test_race()
+	if which.is_empty() or "combat" in which: await test_combat()
 	if which.is_empty() or "menu" in which: await test_menu()
 	print("FAILS=", fails)
 	get_tree().quit(fails)
@@ -49,7 +50,20 @@ func test_apartment() -> void:
 	# door -> keys
 	p.global_position = Vector3(2.5, 1.0, 10.3); await frames(10)
 	check("keys revealed", lvl._keys_revealed)
-	p.global_position = Vector3(1.32, 1.0, -2.0); await frames(10)
+	p.global_position = Vector3(6.6, 1.0, -1.0); await frames(10)
+	check("roach ambush started", lvl._wave_started)
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e.global_position.x > 3.5 and e.global_position.z < 3.0:
+			e.take_hit(Vector3.ZERO, 99.0)
+	await frames(400)
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e.global_position.x > 3.5 and e.global_position.z < 3.0:
+			e.take_hit(Vector3.ZERO, 99.0)
+	await frames(30)
+	check("ambush cleared", not is_instance_valid(lvl._wave_barrier), lvl._wave_left)
+	p.global_position = Vector3(7.0, 2.4, -3.8); await frames(10)
+	check("keys taken", lvl._has_keys)
+	p.global_position = Vector3(0, 1.0, 1.0); await frames(10)
 	check("boss awake", lvl.boss.state != 0, lvl.boss.state)
 	# move far and idle: suction should pull
 	p.global_position = Vector3(0, 1.0, 2.6); p.velocity = Vector3.ZERO
@@ -76,9 +90,14 @@ func test_apartment() -> void:
 	check("bed defeated by punches", lvl.boss.state == lvl.boss.State.DEAD, "hits=%d hp=%s" % [hits, lvl.boss.hp])
 	await frames(10)
 	check("door removed", not is_instance_valid(lvl._door) or lvl._door.is_queued_for_deletion())
-	p.global_position = Vector3(2.5, 1.0, 12.0); await frames(5)
-	Input.action_press("move_right") ; await frames(5); Input.action_release("move_right")
-	p.global_position = Vector3(3.5, 1.0, 13.8); await frames(10)
+	# по лестнице вниз: южный марш с 3-го этажа
+	for e in get_tree().get_nodes_in_group("enemies"):
+		e.queue_free()
+	p.global_position = Vector3(2.8, 1.0, 14.25); p.velocity = Vector3.ZERO; p.cam_yaw = -PI / 2
+	await frames(10)
+	Input.action_press("move_forward"); await frames(110); Input.action_release("move_forward")
+	check("walks down the stairs", p.global_position.y < -0.4 and p.global_position.x > 5.5, p.global_position)
+	p.global_position = Vector3(1.5, -5.5, 14.3); await frames(10)
 	check("apartment completed", Game.completed.has("apartment"))
 
 func test_yard() -> void:
@@ -127,7 +146,18 @@ func test_yard() -> void:
 	if stick:
 		p.global_position = stick.global_position + Vector3(0, 0.5, 0); await frames(8)
 	check("weapon is stick", Game.weapon == "stick", Game.weapon)
-	p.global_position = Vector3(0, 1.2, 33.5); await frames(10)
+	# засада в гаражах
+	p.global_position = Vector3(0, 1.2, 64); await frames(10)
+	check("garage ambush", lvl._ambush_started and lvl._ambush_walls.size() == 2)
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e.global_position.z > 60 and e.global_position.z < 80:
+			e.take_hit(Vector3.ZERO, 99.0)
+	await frames(20)
+	check("ambush cleared", lvl._ambush_left == 0 and not is_instance_valid(lvl._ambush_walls[0]))
+	# стройка: первое перекрытие стоит
+	p.global_position = Vector3(-8.0, 5.0, 118.0); p.velocity = Vector3.ZERO; await frames(40)
+	check("construction slab", p.is_on_floor() and p.global_position.y > 3.5, p.global_position)
+	p.global_position = Vector3(0, 1.2, 146.0); await frames(10)
 	check("yard completed", Game.completed.has("yard"))
 
 func test_race() -> void:
@@ -148,6 +178,56 @@ func test_race() -> void:
 	var bots_progress = lvl.cars.filter(func(c): return c.is_ai).map(func(c): return int(c.progress))
 	print("track_len=", int(lvl.track_len), " bots=", bots_progress, " time=", lvl._race_time)
 	check("bots drove >1 lap", bots_progress.min() > lvl.track_len, bots_progress)
+
+func test_combat() -> void:
+	print("--- combat")
+	await load_level("res://scenes/level_02_yard.tscn")
+	var p = lvl.player
+	p.global_position = Vector3(0, 1.0, -18); p.velocity = Vector3.ZERO
+	await frames(10)
+	# перекат: неуязвимость
+	p.start_roll()
+	await frames(3)
+	var hp0 = p.hp
+	p.take_damage(30.0, Vector3.FORWARD)
+	check("roll i-frames", p.hp == hp0 and p.rolling, p.hp)
+	await frames(90)
+	check("roll ends", not p.rolling)
+	p.take_damage(10.0, Vector3.FORWARD)
+	check("damage after roll", p.hp < hp0, p.hp)
+	# лечение за Bueno
+	Game.bueno = 5
+	p.hp = 50.0
+	p._heal_cd = 0.0
+	p.try_heal()
+	check("heal spends bueno", Game.bueno == 4 and p.hp > 50.0, "%d %s" % [Game.bueno, p.hp])
+	# гном неуязвим
+	p.ult = 100.0
+	p._toggle_gnome()
+	var hp1 = p.hp
+	p._hurt_cd = 0.0
+	p.take_damage(20.0, Vector3.FORWARD)
+	check("gnome invulnerable", p.hp == hp1)
+	p._force_exit_gnome()
+	await frames(40)
+	# супер-ульта: 20% от макс. HP врага
+	var e = lvl.add_normis(p.global_position + Vector3(2.0, 0, 0), "", Color(0.2, 0.25, 0.5))
+	e.hp = 10.0; e.max_hp = 10.0
+	e._calm = 99.0
+	await frames(5)
+	p.super_meter = 100.0
+	p.try_super()
+	check("dance started", p.dancing)
+	await frames(400)
+	check("dance finished", not p.dancing and p.controls_enabled)
+	check("dance dealt 20% max hp", is_equal_approx(e.hp, 8.0), e.hp)
+	# крафт
+	Game.add_item("stick", 1); Game.add_item("nails", 5); Game.add_item("tape", 1)
+	check("can craft nail stick", Game.can_craft("nail_stick"))
+	check("craft nail stick", Game.craft("nail_stick") and Game.item_count("nail_stick") == 1 and Game.item_count("nails") == 0)
+	# босс: уровень опасности
+	check("boss tiers", lvl.boss.TIER == "ОПАСНЫЙ" and lvl.boss.max_hp > 10.0)
+
 
 func test_menu() -> void:
 	print("--- menu")

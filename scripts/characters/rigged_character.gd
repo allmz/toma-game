@@ -48,7 +48,16 @@ const POSE_ARM_FORWARD := ["box_01", 0.29]   # рука выброшена вп�
 const POSE_ARM_UP := ["slash", 0.29]         # рука над головой
 
 var character := "toma"
-var idle_name := "idle"       # что играть стоя (у пацанов — «на кортах»)
+var idle_name := "idle"
+var force_full_body := false  # экшен на всё тело даже в движении (перекат)
+var _crouch := false
+var _crouch_w := 0.0
+var _crouch_bones := {}
+var _leg_len := Vector2.ZERO        # длина бедра и голени в метрах (меряем один раз)
+const CROUCH_DROP := 0.36            # насколько опускается таз (м)
+const CROUCH_THIGH := -70.0          # градусы вокруг поперечной оси модели: бедро вперёд
+const CROUCH_KNEE := 100.0           # голень назад
+const CROUCH_SPINE := 20.0           # наклон корпуса вперёд       # что играть стоя (у пацанов — «на кортах»)
 var target_height := 1.75
 var feet_y := -0.8
 
@@ -422,7 +431,15 @@ func set_gnome(on: bool) -> void:
 func set_weapon(w: String) -> void:
 	for c in _weapon_holder.get_children():
 		c.queue_free()
-	if w == "stick":
+	if w == "":
+		return
+	var path := "res://assets/models/items/%s.glb" % w
+	if ResourceLoader.exists(path):
+		# модель оружия: ось вдоль +Y, начало — торец рукояти; кулак держит ~10 см от торца
+		var inst: Node3D = load(path).instantiate()
+		inst.position = Vector3(0, -0.1, 0)
+		_weapon_holder.add_child(inst)
+	elif w == "stick":
 		_weapon_holder.add_child(_make_stick())
 
 
@@ -565,7 +582,62 @@ func _process(delta: float) -> void:
 	_update_base(delta)
 	anim.advance(delta)
 	_apply_overlay(delta)
+	_crouch_w = move_toward(_crouch_w, 1.0 if _crouch else 0.0, delta * 7.0)
+	if _crouch_w > 0.001 and not has_anim("crouch_walk"):
+		_apply_crouch(_crouch_w)
 	_update_stick(delta)
+
+
+## Присед: своя анимация, если есть (crouch_idle / crouch_walk из Tripo), иначе сгибаем ноги процедурно.
+func set_crouch(on: bool) -> void:
+	_crouch = on
+
+
+func _apply_crouch(w: float) -> void:
+	if skeleton == null:
+		return
+	if _crouch_bones.is_empty():
+		for k in ["LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg", "Spine", "Spine1"]:
+			_crouch_bones[k] = skeleton.find_bone("mixamorig_" + k)
+	var e := w * w * (3.0 - 2.0 * w)
+	if _leg_len == Vector2.ZERO:
+		var ul: int = _crouch_bones["LeftUpLeg"]
+		var lg: int = _crouch_bones["LeftLeg"]
+		var ft := skeleton.find_bone("mixamorig_LeftFoot")
+		if ul >= 0 and lg >= 0 and ft >= 0:
+			var gs := skeleton.global_basis.get_scale().y
+			_leg_len = Vector2(skeleton.get_bone_rest(lg).origin.length(), skeleton.get_bone_rest(ft).origin.length()) * gs
+	if _hips >= 0:
+		# опускаем таз ровно настолько, чтобы стопы остались на земле
+		var th := deg_to_rad(absf(CROUCH_THIGH))
+		var sh := deg_to_rad(absf(CROUCH_KNEE) - absf(CROUCH_THIGH))
+		var drop := (_leg_len.x * (1.0 - cos(th)) + _leg_len.y * (1.0 - cos(sh))) * 1.1
+		if drop <= 0.0:
+			drop = CROUCH_DROP
+		var sk_scale := maxf(skeleton.global_basis.get_scale().y, 0.0001)
+		var hp := skeleton.get_bone_pose_position(_hips)
+		skeleton.set_bone_pose_position(_hips, hp + Vector3(0, -drop * e / sk_scale, 0))
+	# порядок важен: сначала родители (бедро), потом дети (колено)
+	for k in ["LeftUpLeg", "RightUpLeg"]:
+		_bend(_crouch_bones[k], CROUCH_THIGH * e)
+	for k in ["LeftLeg", "RightLeg"]:
+		_bend(_crouch_bones[k], CROUCH_KNEE * e)
+	_bend(_crouch_bones["Spine"], CROUCH_SPINE * e * 0.5)
+	_bend(_crouch_bones["Spine1"], CROUCH_SPINE * e * 0.5)
+
+
+## Поворот кости вокруг поперечной оси МОДЕЛИ (X скелета), а не своей локальной оси —
+## у левой и правой ноги Mixamo локальные оси зеркальны.
+func _bend(bone: int, deg: float) -> void:
+	if bone < 0:
+		return
+	var parent := skeleton.get_bone_parent(bone)
+	var parent_rot := Quaternion.IDENTITY
+	if parent >= 0:
+		parent_rot = skeleton.get_bone_global_pose(parent).basis.get_rotation_quaternion()
+	var axis := (parent_rot.inverse() * Vector3.RIGHT).normalized()
+	var q := skeleton.get_bone_pose_rotation(bone)
+	skeleton.set_bone_pose_rotation(bone, Quaternion(axis, deg_to_rad(deg)) * q)
 
 
 func _update_base(delta: float) -> void:
@@ -583,6 +655,12 @@ func _update_base(delta: float) -> void:
 				anim.seek(jl * 0.25, true)
 		return
 	_air_t = 0.0
+	if _crouch and has_anim("crouch_walk"):
+		if _speed > 0.3:
+			play_loop("crouch_walk", clampf(_speed / 2.0, 0.8, 1.5))
+		else:
+			play_loop("crouch_idle" if has_anim("crouch_idle") else "crouch_walk", 1.0 if has_anim("crouch_idle") else 0.0)
+		return
 	if _speed > 3.5:
 		play_loop("run", clampf(_speed / 6.5, 0.8, 1.5))
 	elif _speed > 0.3:
@@ -603,7 +681,7 @@ func _apply_overlay(delta: float) -> void:
 		return
 	# плавный вход/выход экшена
 	_ov_weight = clampf(minf(k / 0.12, (1.0 - k) / 0.2), 0.0, 1.0)
-	_ov_full_body = _on_floor and _speed < 1.2
+	_ov_full_body = force_full_body or (_on_floor and _speed < 1.2)
 	for tr in _ov_tracks:
 		var is_upper: bool = tr[2]
 		if not is_upper and not _ov_full_body:

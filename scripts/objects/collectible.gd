@@ -15,6 +15,7 @@ var _t := 0.0
 
 
 func _ready() -> void:
+	add_to_group("collectibles")
 	_base_y = position.y
 	_t = randf() * TAU
 	monitoring = true

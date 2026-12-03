@@ -8,6 +8,8 @@ signal died
 const TomaModel = preload("res://scripts/player/toma_model.gd")
 const RiggedCharacter = preload("res://scripts/characters/rigged_character.gd")
 const HitFx = preload("res://scripts/objects/hit_fx.gd")
+const HealFx = preload("res://scripts/objects/heal_fx.gd")
+const SuperDance = preload("res://scripts/player/super_dance.gd")
 
 const WALK_SPEED := 5.8
 const SPRINT_SPEED := 8.8
@@ -32,6 +34,15 @@ const ATTACK_SLOW := 0.35        # насколько замедляемся в�
 const CAM_DIST := 3.3
 const AIM_RADIUS := 3.2
 const COMBO_DAMAGE := [1, 1, 2]
+const ROLL_TIME := 0.5
+const ROLL_SPEED := 11.5
+const ROLL_IFRAMES := 0.38
+const ROLL_COOLDOWN := 0.22
+const HEAL_PER_BUENO := 6.0
+const HEAL_INTERVAL := 0.07
+const PAD_LOOK_SPEED := 2.8
+const CROUCH_SPEED := 3.0
+const CROUCH_HEIGHT := 1.0
 
 var spawn_point := Vector3.ZERO
 var max_hp := 100.0
@@ -43,6 +54,26 @@ var gnome_timer := 0.0
 var grinding := false
 var controls_enabled := true
 var external_velocity := Vector3.ZERO   # толкает/тянет извне (боссы, ветер); сбрасывается каждый кадр
+var super_meter := 0.0           # 0..100 — «бразильский танец» (R1 / X)
+var dancing := false
+var rolling: bool:
+	get:
+		return _roll_t > 0.0
+## Неуязвима: перекат (i-frames), гном-ульта, танец
+var invulnerable: bool:
+	get:
+		return _roll_iframe > 0.0 or is_gnome or dancing
+
+var crouching := false
+var _cs: CollisionShape3D
+var _roll_t := 0.0
+var _roll_iframe := 0.0
+var _roll_cd := 0.0
+var _roll_dir := Vector3.FORWARD
+var _perfect_used := false
+var _roll_pivot: Node3D
+var _heal_cd := 0.0
+var _dance: Node
 
 var _want_exit_gnome := false
 var _coyote := 0.0
@@ -88,17 +119,22 @@ func _ready() -> void:
 	_capsule = CapsuleShape3D.new()
 	_capsule.radius = 0.4
 	_capsule.height = 1.6
-	var cs := CollisionShape3D.new()
-	cs.shape = _capsule
-	add_child(cs)
+	_cs = CollisionShape3D.new()
+	_cs.shape = _capsule
+	add_child(_cs)
 
 	_body = Node3D.new()
 	add_child(_body)
+	# точка вращения переката — примерно центр «клубочка» Томы
+	_roll_pivot = Node3D.new()
+	_roll_pivot.position = Vector3(0, -0.35, 0)
+	_body.add_child(_roll_pivot)
 	if ResourceLoader.exists("res://assets/characters/toma.glb"):
 		model = RiggedCharacter.new("toma")
 	else:
 		model = TomaModel.new()
-	_body.add_child(model)
+	model.position = Vector3(0, 0.35, 0)
+	_roll_pivot.add_child(model)
 	model.set_weapon(Game.weapon)
 
 	_punch_area = Area3D.new()
@@ -164,6 +200,9 @@ func _physics_process(delta: float) -> void:
 	if _combo_timer <= 0.0:
 		_combo_index = 0
 	_attack_t = maxf(_attack_t - delta, 0.0)
+	_roll_cd = maxf(_roll_cd - delta, 0.0)
+	_roll_iframe = maxf(_roll_iframe - delta, 0.0)
+	_heal_cd = maxf(_heal_cd - delta, 0.0)
 	if _pending_hit >= 0.0:
 		_pending_hit -= delta
 		if _pending_hit < 0.0:
@@ -186,10 +225,16 @@ func _physics_process(delta: float) -> void:
 		_process_move(delta)
 		_try_start_grind()
 
-	if controls_enabled and Input.is_action_just_pressed("attack"):
+	if controls_enabled and not rolling and Input.is_action_just_pressed("attack"):
 		attack()
 	if controls_enabled and Input.is_action_just_pressed("ult"):
 		_toggle_gnome()
+	if controls_enabled and Input.is_action_just_pressed("dodge"):
+		start_roll()
+	if controls_enabled and Input.is_action_just_pressed("heal"):
+		try_heal()
+	if controls_enabled and Input.is_action_just_pressed("super"):
+		try_super()
 
 	external_velocity = Vector3.ZERO
 	if global_position.y < -25.0:
@@ -198,10 +243,25 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	var target := global_position + Vector3(0, 0.35 if is_gnome else 0.75, 0)
+	var look := Game.pad_look()
+	if look != Vector2.ZERO and not get_tree().paused and not dancing:
+		cam_yaw -= look.x * PAD_LOOK_SPEED * delta
+		cam_pitch = clampf(cam_pitch - look.y * PAD_LOOK_SPEED * 0.7 * delta, -1.3, 0.5)
+	_update_roll_visual()
+	var head_y := 0.75
+	if is_gnome:
+		head_y = 0.35
+	elif crouching:
+		head_y = 0.3
+	var target := global_position + Vector3(0, head_y, 0)
 	_cam_pivot.global_position = _cam_pivot.global_position.lerp(target, 1.0 - exp(-15.0 * delta))
 	_cam_pivot.rotation = Vector3(cam_pitch, cam_yaw, 0)
-	_spring.spring_length = lerpf(_spring.spring_length, 2.2 if is_gnome else CAM_DIST, 1.0 - exp(-5.0 * delta))
+	var want_len := CAM_DIST
+	if is_gnome:
+		want_len = 2.2
+	elif dancing:
+		want_len = 4.6
+	_spring.spring_length = lerpf(_spring.spring_length, want_len, 1.0 - exp(-5.0 * delta))
 
 	_punch_fx.visible = false
 
@@ -212,6 +272,9 @@ func _process(delta: float) -> void:
 # ---------------------------------------------------------------- движение
 
 func _process_move(delta: float) -> void:
+	if _roll_t > 0.0:
+		_process_roll(delta)
+		return
 	var input := Vector2.ZERO
 	if controls_enabled:
 		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -219,13 +282,16 @@ func _process_move(delta: float) -> void:
 	if dir.length() > 1.0:
 		dir = dir.normalized()
 
+	var on_floor := is_on_floor()
+	_update_crouch(on_floor)
 	var target_speed := WALK_SPEED
 	if is_gnome:
 		target_speed = GNOME_SPEED
+	elif crouching:
+		target_speed = CROUCH_SPEED
 	elif controls_enabled and Input.is_action_pressed("sprint"):
 		target_speed = SPRINT_SPEED
 
-	var on_floor := is_on_floor()
 	if on_floor:
 		_coyote = COYOTE_TIME
 		_can_double_jump = true
@@ -242,7 +308,9 @@ func _process_move(delta: float) -> void:
 	velocity.x = hv.x
 	velocity.z = hv.z
 
-	if _jump_buffer > 0.0 and _coyote > 0.0:
+	if _jump_buffer > 0.0 and _coyote > 0.0 and crouching:
+		_jump_buffer = 0.0      # под потолком из приседа не прыгнуть
+	elif _jump_buffer > 0.0 and _coyote > 0.0:
 		velocity.y = GNOME_JUMP_VELOCITY if is_gnome else JUMP_VELOCITY
 		_jump_buffer = 0.0
 		_coyote = 0.0
@@ -326,21 +394,20 @@ func _end_grind(v: Vector3) -> void:
 # ---------------------------------------------------------------- бой
 
 func attack() -> void:
-	if is_gnome or _attack_cd > 0.0:
+	if is_gnome or dancing or _attack_cd > 0.0:
 		return
 	var dmg: int = COMBO_DAMAGE[_combo_index]
 	var finisher := _combo_index == 2
-	var reach := 0.85
-	if Game.weapon == "stick":
-		dmg += 1
-		reach = 1.25
+	var ws := Game.weapon_stats()
+	dmg += int(ws.dmg)
+	var reach: float = ws.reach
 	_punch_shape.radius = reach
 	_punch_area.position = Vector3(0, 0.1, -0.45 - reach * 0.6)
 
 	_aim_at_nearest_enemy()
 	model.punch(_combo_index)
-	_attack_cd = 0.42 if finisher else 0.28
-	_attack_t = 0.45 if finisher else 0.32
+	_attack_cd = (0.42 if finisher else 0.28) * float(ws.speed)
+	_attack_t = (0.45 if finisher else 0.32) * float(ws.speed)
 	_combo_index = (_combo_index + 1) % 3
 	_combo_timer = COMBO_WINDOW
 	_pending_hit = HIT_DELAY
@@ -412,8 +479,13 @@ func _hitstop(t: float) -> void:
 
 
 func take_damage(amount: float, from_dir: Vector3) -> void:
+	if invulnerable:
+		if _roll_iframe > 0.0 and not _perfect_used:
+			_perfect_dodge()
+		return
 	if _hurt_cd > 0.0:
 		return
+	add_super(3.0)
 	_hurt_cd = 0.8
 	hp -= amount
 	model.flash_hurt()
@@ -476,6 +548,8 @@ func _toggle_gnome() -> void:
 	if ult < 100.0:
 		message.emit("Ульта ещё не накопилась (%d%%)" % int(ult))
 		return
+	if crouching:
+		_set_crouch(false)
 	ult = 0.0
 	is_gnome = true
 	gnome_timer = GNOME_DURATION
@@ -514,7 +588,162 @@ func _force_exit_gnome() -> void:
 	model.set_gnome(false)
 
 
+# ---------------------------------------------------------------- присед
+
+func _update_crouch(on_floor: bool) -> void:
+	var want := controls_enabled and Input.is_action_pressed("crouch") and not is_gnome and not dancing
+	if want and not crouching and on_floor:
+		_set_crouch(true)
+	elif crouching and (not want or not on_floor):
+		if _can_stand():
+			_set_crouch(false)
+		elif not on_floor:
+			pass
+
+
+func _set_crouch(on: bool) -> void:
+	crouching = on
+	_capsule.height = CROUCH_HEIGHT if on else 1.6
+	_cs.position.y = -(1.6 - CROUCH_HEIGHT) / 2.0 if on else 0.0
+	if model.has_method("set_crouch"):
+		model.set_crouch(on)
+
+
+func _can_stand() -> bool:
+	var params := PhysicsShapeQueryParameters3D.new()
+	var test := CapsuleShape3D.new()
+	test.radius = 0.36
+	test.height = 1.5
+	params.shape = test
+	params.transform = Transform3D(Basis(), global_position + Vector3(0, 0.05, 0))
+	params.exclude = [get_rid()]
+	params.collision_mask = 1
+	return get_world_3d().direct_space_state.intersect_shape(params, 1).is_empty()
+
+
+# ---------------------------------------------------------------- перекат
+
+func start_roll() -> void:
+	if _roll_t > 0.0 or _roll_cd > 0.0 or is_gnome or dancing or grinding:
+		return
+	if not is_on_floor() and _coyote <= 0.0:
+		return
+	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var dir := Basis(Vector3.UP, cam_yaw) * Vector3(input.x, 0, input.y)
+	if dir.length() < 0.2:
+		dir = -_body.global_transform.basis.z     # без направления — катимся вперёд
+	_roll_dir = Vector3(dir.x, 0, dir.z).normalized()
+	_body.rotation.y = atan2(-_roll_dir.x, -_roll_dir.z)
+	if crouching and _can_stand():
+		_set_crouch(false)
+	_roll_t = ROLL_TIME
+	_roll_iframe = ROLL_IFRAMES
+	_perfect_used = false
+	_attack_t = 0.0
+	_pending_hit = -1.0
+	_combo_index = 0
+	if model.has_method("has_anim") and model.has_anim("roll"):
+		model.force_full_body = true
+		model.play_action("roll", ROLL_TIME)
+
+
+func _process_roll(delta: float) -> void:
+	_roll_t -= delta
+	var k := 1.0 - _roll_t / ROLL_TIME
+	var spd := ROLL_SPEED * (1.0 - 0.55 * k * k)
+	velocity.x = _roll_dir.x * spd
+	velocity.z = _roll_dir.z * spd
+	if not is_on_floor():
+		velocity.y -= GRAVITY * delta
+	velocity += external_velocity * 0.4
+	move_and_slide()
+	if _roll_t <= 0.0:
+		_roll_t = 0.0
+		_roll_cd = ROLL_COOLDOWN
+		if "force_full_body" in model:
+			model.force_full_body = false
+
+
+func _update_roll_visual() -> void:
+	## Без отдельной анимации — мультяшный кувырок всей модели вокруг центра.
+	if _roll_t > 0.0 and not (model.has_method("has_anim") and model.has_anim("roll")):
+		var k := clampf(1.0 - _roll_t / ROLL_TIME, 0.0, 1.0)
+		var e := k * k * (3.0 - 2.0 * k)
+		_roll_pivot.rotation.x = -TAU * e
+		var squash := sin(k * PI)
+		_roll_pivot.scale = Vector3(1.0 + 0.1 * squash, 1.0 - 0.3 * squash, 1.0 + 0.1 * squash)
+		_roll_pivot.position.y = -0.35 - 0.25 * squash
+	else:
+		_roll_pivot.rotation.x = 0.0
+		_roll_pivot.scale = Vector3.ONE
+		_roll_pivot.position.y = -0.35
+
+
+func _perfect_dodge() -> void:
+	## Увернулась в последний момент: замедление времени и бонус к танцу.
+	_perfect_used = true
+	add_super(8.0)
+	message.emit("Идеальный уворот!")
+	Engine.time_scale = 0.35
+	await get_tree().create_timer(0.35, true, false, true).timeout
+	if Engine.time_scale < 1.0:
+		Engine.time_scale = 1.0
+
+
+# ---------------------------------------------------------------- лечение за Bueno
+
+func try_heal() -> void:
+	if _heal_cd > 0.0 or dancing:
+		return
+	_heal_cd = HEAL_INTERVAL
+	if hp >= max_hp:
+		message.emit("HP и так полное")
+		return
+	if Game.bueno <= 0:
+		message.emit("Нет Bueno — нечем лечиться")
+		return
+	Game.add_bueno(-1)
+	heal(HEAL_PER_BUENO)
+	var fx := HealFx.new()
+	add_child(fx)
+	fx.position = Vector3(0, 0.2, 0)
+
+
+# ---------------------------------------------------------------- супер-ульта: танец
+
+func add_super(v: float) -> void:
+	if not dancing:
+		super_meter = minf(super_meter + v, 100.0)
+
+
+func try_super() -> void:
+	if dancing or is_gnome or grinding:
+		return
+	if super_meter < 100.0:
+		message.emit("Танец ещё не готов (%d%%)" % int(super_meter))
+		return
+	if not is_on_floor():
+		return
+	super_meter = 0.0
+	dancing = true
+	controls_enabled = false
+	velocity = Vector3.ZERO
+	_dance = SuperDance.new()
+	_dance.player = self
+	get_parent().add_child(_dance)
+	_dance.finished.connect(_on_dance_finished)
+
+
+func _on_dance_finished() -> void:
+	dancing = false
+	controls_enabled = true
+	_dance = null
+
+
 func respawn() -> void:
+	if _dance and is_instance_valid(_dance):
+		_dance.stop()
+	_roll_t = 0.0
 	_force_exit_gnome()
 	grinding = false
 	_rail = null

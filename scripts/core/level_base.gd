@@ -9,6 +9,7 @@ const Collectible = preload("res://scripts/objects/collectible.gd")
 const TriggerZone = preload("res://scripts/objects/trigger_zone.gd")
 const HudScript = preload("res://scripts/ui/hud.gd")
 const PauseScript = preload("res://scripts/ui/pause_menu.gd")
+const ItemPickupScript = preload("res://scripts/objects/item_pickup.gd")
 
 var level_id := "test"
 var level_title := "Тестовая локация"
@@ -17,6 +18,8 @@ var spawn_position := Vector3(0, 1.2, 0)
 var spawn_yaw := 0.0
 
 var player: CharacterBody3D
+var map_rect := Rect2()          # область для мини-карты (x, z); пусто — мини-карты нет
+var map_height := 60.0           # высота камеры снимка карты (в помещениях — ниже потолка)
 var hud: CanvasLayer
 var completed := false
 
@@ -345,6 +348,8 @@ func add_normis(pos: Vector3, label := "нормис", color := Color(0.85, 0.32
 	e.label_text = label
 	e.base_color = color
 	e.size = size
+	if size >= 0.7:
+		e.drops = {"seeds": 0.35, "nails": 0.25, "bolts": 0.15}
 	if size < 0.7:
 		e.hp = 1
 		e.damage = 5.0
@@ -354,6 +359,25 @@ func add_normis(pos: Vector3, label := "нормис", color := Color(0.85, 0.32
 		e.speed_chase = 5.0
 	add_child(e)
 	return e
+
+
+## Предмет для инвентаря (материалы для крафта и т.п.).
+func add_item(id: String, pos: Vector3, count := 1) -> Node:
+	var it := ItemPickupScript.new()
+	it.item_id = id
+	it.count = count
+	it.position = pos
+	add_child(it)
+	return it
+
+
+## Цель на мини-карте (зелёный флажок). Удаляй, когда цель выполнена.
+func add_objective(pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	n.add_to_group("map_objective")
+	add_child(n)
+	return n
 
 
 func add_trigger(pos: Vector3, size: Vector3, callback: Callable, once := true) -> Area3D:
