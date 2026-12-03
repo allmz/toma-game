@@ -3,6 +3,7 @@ extends Node3D
 ## Уровень наследует этот скрипт и переопределяет build().
 
 const Util = preload("res://scripts/core/util.gd")
+const Life = preload("res://scripts/core/life_kit.gd")
 const PlayerScript = preload("res://scripts/player/player.gd")
 const NormisScript = preload("res://scripts/enemies/normis.gd")
 const Collectible = preload("res://scripts/objects/collectible.gd")
@@ -27,6 +28,7 @@ var _movers: Array = []
 var _time := 0.0
 var _golden_index := 0
 var _mat_cache := {}
+var _instances := {}     # "путь|клетка" → [путь, [Transform3D…]] — см. add_instanced()
 
 
 func _ready() -> void:
@@ -36,6 +38,7 @@ func _ready() -> void:
 	add_child(hud)
 	add_child(PauseScript.new())
 	build()
+	_flush_instances()
 	_optimize_meshes()
 	_spawn_player()
 	hud.player = player
@@ -113,6 +116,9 @@ func apply_quality() -> void:
 		_sun.directional_shadow_max_distance = [30.0, 45.0, 60.0][q]
 		_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q < 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		_sun.shadow_blur = 1.0 if q < 2 else 1.5
+	for n in find_children("*", "MultiMeshInstance3D", true, false):
+		if n.has_meta("small_decor"):
+			(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if q >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# у ламп тени только на «высоком»
 	for l in find_children("*", "OmniLight3D", true, false):
 		if l.has_meta("wants_shadow"):
@@ -161,14 +167,10 @@ func _setup_environment() -> void:
 	## indoor — солнце светит в окна, остальное делает глобальное освещение (SDFGI) и туман-лучи.
 	var env := Environment.new()
 	var sky := Sky.new()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.32, 0.58, 0.95)
-	sm.sky_horizon_color = Color(0.72, 0.84, 0.97)
-	sm.ground_horizon_color = Color(0.72, 0.84, 0.97)
-	sm.ground_bottom_color = Color(0.42, 0.45, 0.42)
-	sm.sun_angle_max = 8.0
-	sm.sky_energy_multiplier = 1.0
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://scripts/core/day_sky.gdshader")
 	sky.sky_material = sm
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
@@ -185,11 +187,16 @@ func _setup_environment() -> void:
 		sun.rotation_degrees = Vector3(-32, -55, 0)   # низкое солнце — длинные пятна света от окон
 		sun.light_energy = 3.6
 		env.ambient_light_energy = 0.55
+		# в комнатах фон — тёплый, а не синее небо (иначе розовые обои уходят в бирюзу)
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color(1.0, 0.93, 0.86)
 		sun.light_volumetric_fog_energy = 2.5
 	else:
-		sun.rotation_degrees = Vector3(-50, -40, 0)
-		sun.light_energy = 1.6
-		env.ambient_light_energy = 0.75
+		# тёплое солнце + голубоватые тени от неба — сочно, «по-летнему»
+		sun.rotation_degrees = Vector3(-48, -35, 0)
+		sun.light_energy = 1.9
+		sun.light_color = Color(1.0, 0.92, 0.8)
+		env.ambient_light_energy = 0.7
 		sun.light_volumetric_fog_energy = 0.6
 
 	# тонемаппинг: AgX (Godot 4.4+) — мягкие светлые, сочные цвета
@@ -197,8 +204,8 @@ func _setup_environment() -> void:
 	env.tonemap_exposure = 1.3 if indoor else 1.05
 	env.tonemap_white = 6.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.18
-	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.18 if indoor else 1.3
+	env.adjustment_contrast = 1.06 if indoor else 1.08
 	env.glow_enabled = true
 	env.glow_intensity = 0.6
 	env.glow_bloom = 0.04
@@ -213,9 +220,10 @@ func _setup_environment() -> void:
 	apply_quality()
 	if not indoor:
 		env.fog_enabled = true
-		env.fog_light_color = Color(0.75, 0.85, 0.97)
-		env.fog_density = 0.0025
-		env.fog_sky_affect = 0.3
+		env.fog_light_color = Color(0.7, 0.84, 1.0)
+		env.fog_density = 0.0014
+		env.fog_aerial_perspective = 0.7
+		env.fog_sky_affect = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -296,6 +304,60 @@ func add_prop(model: String, pos: Vector3, size: Vector3, rot_y := 0.0, collide 
 		inst.rotation_degrees.y = rot_y
 		root.add_child(inst)
 	return root
+
+
+## Много одинаковых моделей без коллизии (окна, балконы, кондиционеры): копим, а после build()
+## собираем в MultiMesh — одна отрисовка на материал на клетку 80×80 м вместо сотен узлов.
+## Тени от этой мелочи — только на «высоком» качестве.
+func add_instanced(model: String, pos: Vector3, rot_y := 0.0) -> void:
+	var path := model if model.begins_with("res://") else "res://assets/models/%s.glb" % model
+	var key := "%s|%d|%d" % [path, floori(pos.x / 80.0), floori(pos.z / 80.0)]
+	if not _instances.has(key):
+		_instances[key] = [path, []]
+	_instances[key][1].append(Transform3D(Basis(Vector3.UP, deg_to_rad(rot_y)), pos))
+
+
+func _flush_instances() -> void:
+	var parts_cache := {}
+	for key in _instances:
+		var path: String = _instances[key][0]
+		var xforms: Array = _instances[key][1]
+		if not parts_cache.has(path):
+			parts_cache[path] = _mesh_parts(path)
+		for part in parts_cache[path]:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = part[0]
+			mm.instance_count = xforms.size()
+			for i in xforms.size():
+				mm.set_instance_transform(i, (xforms[i] as Transform3D) * (part[1] as Transform3D))
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.set_meta("small_decor", true)
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if Game.quality >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mmi)
+	_instances.clear()
+
+
+func _mesh_parts(path: String) -> Array:
+	var parts := []
+	var scene: PackedScene = load(path)
+	if scene == null:
+		return parts
+	var inst := scene.instantiate()
+	_collect_parts(inst, Transform3D.IDENTITY, parts)
+	inst.free()
+	return parts
+
+
+func _collect_parts(n: Node, xf: Transform3D, out: Array) -> void:
+	var t := xf
+	if n is Node3D:
+		t = xf * (n as Node3D).transform
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+		out.append([(n as MeshInstance3D).mesh, t])
+	for c in n.get_children():
+		_collect_parts(c, t, out)
 
 
 func add_deco(mesh: Node3D, pos: Vector3, rot_deg := Vector3.ZERO) -> Node3D:

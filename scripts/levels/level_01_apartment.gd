@@ -187,36 +187,34 @@ func _build_shell() -> void:
 
 func _build_outside() -> void:
 	var g := -6.5
-	add_box(Vector3(-20, g - 0.2, 10), Vector3(120, 0.4, 120), _m("grass", 3.0, 0.95))
+	add_box(Vector3(-20, g - 0.23, 10), Vector3(120, 0.4, 120), _m("grass", 3.0, 0.95))   # чуть ниже пола подъезда — без мерцания
 	add_box(Vector3(-10, g + 0.01, 10), Vector3(6, 0.42, 80), _m("asphalt", 4.0, 0.9))
 	add_box(Vector3(5, g + 0.01, 25), Vector3(60, 0.42, 6), _m("asphalt", 4.0, 0.9))
-	# наш дом снаружи (стена ниже нашего этажа)
-	add_box(Vector3(3.45, g / 2.0 - 0.15, 3.15), Vector3(14.5, -g, 15.7), _m("panel_facade", 6.0))
+	# наш дом снаружи (стена ниже нашего этажа) — персиковый, как во дворе
+	var peach := tex_mat(T2 + "panel_facade_albedo.png", 6.0, Color(1.0, 0.8, 0.68), 0.9)
+	add_box(Vector3(3.45, g / 2.0 - 0.15, 3.15), Vector3(14.5, -g, 15.7), peach)
 	# балконная плита зала
 	add_box(Vector3(8.0, -0.12, -5.6), Vector3(3.4, 0.24, 2.0), _m("concrete", 2.0))
 	# соседние пятиэтажки — низкие, чтобы не закрывать солнце
-	for spec in [[Vector3(-38, 0, 0), Vector3(12, 15, 50)], [Vector3(10, 0, 48), Vector3(50, 15, 12)]]:
+	for spec in [[Vector3(-38, 0, 0), Vector3(12, 15, 50), Color(1.0, 0.93, 0.66), Color(0.95, 0.6, 0.15)],
+			[Vector3(10, 0, 48), Vector3(50, 15, 12), Color(0.74, 0.94, 0.85), Color(0.12, 0.62, 0.6)]]:
 		var size: Vector3 = spec[1]
-		add_box(spec[0] + Vector3(0, g + size.y / 2.0, 0), size, _m("panel_facade", 6.0))
-	# деревья
+		add_box(spec[0] + Vector3(0, g + size.y / 2.0, 0), size, tex_mat(T2 + "panel_facade_albedo.png", 6.0, spec[2], 0.9))
+		var band := Util.box(size + Vector3(0.1, 0, 0.1), spec[3])
+		(band.mesh as BoxMesh).size.y = 0.44
+		add_deco(band, spec[0] + Vector3(0, g + size.y - 0.22, 0))
+	# деревья (цветущие яблони, обычные) и цветы под окнами
+	var kinds := ["life/blossom_tree", "yard/tree_round", "life/apple_tree", "yard/tree_birch", "life/blossom_tree", "yard/tree_poplar", "life/apple_tree"]
+	var i := 0
 	for p in [Vector3(-14, g, -6), Vector3(-17, g, 4), Vector3(-13, g, 12), Vector3(-20, g, -14), Vector3(2, g, 22), Vector3(10, g, 20), Vector3(-6, g, 30)]:
-		_tree(p)
-
-
-func _tree(base: Vector3) -> void:
-	var trunk := Util.cylinder(0.25, 5.0, Color(0.42, 0.3, 0.2), base + Vector3(0, 2.5, 0))
-	add_child(trunk)
-	var leaf := Util.make_mat(Color(0.35, 0.62, 0.3))
-	for i in 5:
-		var s := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		var r := randf_range(1.8, 2.6)
-		sm.radius = r
-		sm.height = r * 1.8
-		s.mesh = sm
-		s.material_override = leaf
-		s.position = base + Vector3(randf_range(-1.5, 1.5), 5.5 + randf_range(0, 2.5), randf_range(-1.5, 1.5))
-		add_child(s)
+		var t := add_prop(kinds[i % kinds.size()], p, Vector3(0.6, 6.0, 0.6), randf() * 360.0, false)
+		t.scale = Vector3.ONE * 1.15
+		Life.sway(self, t.get_child(0), 1.3, 0.9)
+		i += 1
+	for spec in [[Vector3(-14, g, 0), Vector2(8, 24)], [Vector3(-2, g, 20), Vector2(14, 6)], [Vector3(-22, g, -10), Vector2(8, 10)]]:
+		Life.flowers(self, spec[0], spec[1], int(spec[1].x * spec[1].y * 1.2), Life.MEADOW + Life.BED)
+	Life.pigeons(self, Vector3(-10, g + 0.21, 6), 6)
+	Life.mountains(self, Vector3(0, 0, 0), 650.0, -180.0, 180.0, 220.0, 5, true, Color(0.36, 0.42, 0.68), 0.3)
 
 
 # ================================================================ спальня + босс
@@ -527,8 +525,9 @@ func _slab(x0: float, x1: float, z0: float, z1: float, y: float, mat: Material) 
 
 func _build_stairwell() -> void:
 	var soviet := tex_mat(T2 + "soviet_wall_albedo.png", 2.5, Color.WHITE, 0.8)
-	var tiles := _m("concrete", 2.5, 0.9)
-	var steps := _m("concrete", 1.2, 0.9)
+	# тёплая «метлахская» плитка вместо холодного серого бетона
+	var tiles := tex_mat(T2 + "concrete_albedo.png", 2.5, Color(1.0, 0.86, 0.72), 0.9)
+	var steps := tex_mat(T2 + "concrete_albedo.png", 1.2, Color(0.98, 0.88, 0.76), 0.9)
 	var outside := _m("panel_facade", 6.0)
 	var top := H
 	var bottom := FLOOR_Y[2]
@@ -561,6 +560,18 @@ func _build_stairwell() -> void:
 		# марши: вниз по южной половине → площадка → назад по северной (между ними — пролёт 1 м)
 		_flight(3.6, 6.6, 13.5, 15.0, FLOOR_Y[f], mid_y, steps)
 		_flight(6.6, 3.6, 11.0, 12.5, mid_y, FLOOR_Y[f + 1], steps)
+		# герань и алоэ на подоконнике, солнечный луч из окна
+		add_prop("life/pot_geranium", Vector3(8.82, mid_y + WIN_BOTTOM + 0.02, 12.4), Vector3.ONE, 0.0, false)
+		add_prop("life/pot_aloe" if f == 0 else "life/pot_geranium", Vector3(8.82, mid_y + WIN_BOTTOM + 0.02, 13.6), Vector3.ONE, 40.0, false)
+		var beam := SpotLight3D.new()
+		beam.position = Vector3(10.8, mid_y + 3.4, 13.0)
+		add_child(beam)
+		beam.look_at(Vector3(7.2, mid_y, 13.0))
+		beam.light_color = Color(1.0, 0.86, 0.62)
+		beam.light_energy = 5.0
+		beam.spot_range = 9.0
+		beam.spot_angle = 22.0
+		beam.light_volumetric_fog_energy = 4.0   # окно нарисовано на глухой стене — луч без теней «проходит» сквозь неё
 
 	# --- 3 этаж (наш)
 	add_prop(V3 + "neighbor_door", Vector3(0.62, FLOOR_Y[0], 13.6), Vector3.ONE, 90.0, false)
@@ -592,6 +603,13 @@ func _build_stairwell() -> void:
 		var e := add_normis(p, "", Color(0.2, 0.25, 0.5))
 		e.chase_radius = 6.0
 	add_item("seeds", Vector3(2.2, FLOOR_Y[2] + 0.3, 11.6))
+	# доска объявлений над батареей, рисунок мелом под лестницей, кошка Мурка на площадке
+	Life.mural(self, "notices.png", Vector3(3.3, FLOOR_Y[2] + 1.75, 14.97), Vector2(1.2, 0.8), 180.0)
+	Life.wall_chalk(self, "heart", Vector3(7.8, FLOOR_Y[2] + 0.85, 14.97), Vector2(1.1, 1.1), 180.0)
+	Life.wall_chalk(self, "doodles", Vector3(8.97, FLOOR_Y[2] + 0.8, 12.6), Vector2(2.0, 1.0), -90.0)
+	var mid1: float = (FLOOR_Y[1] + FLOOR_Y[2]) / 2.0
+	add_prop("life/cat_sleep", Vector3(8.3, mid1, 14.45), Vector3.ONE, 160.0, false)
+	add_sign(Vector3(8.0, mid1 + 1.3, 14.95), "МУРКА СПИТ. НЕ БУДИТЬ!", 18).rotation_degrees.y = 180.0
 	# выход: дверь подъезда в южной стене
 	add_prop(V3 + "neighbor_door", Vector3(1.5, FLOOR_Y[2], 14.98), Vector3.ONE, 180.0, false)
 	add_sign(Vector3(1.5, FLOOR_Y[2] + 2.45, 14.9), "ВЫХОД ВО ДВОР", 30)

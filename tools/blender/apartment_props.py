@@ -89,7 +89,25 @@ def cushion(size, loc, m, puff=0.3, rot=(0, 0, 0)):
     c = o.modifiers.new("puff", "CAST"); c.factor = puff; c.cast_type = 'SPHERE'
     return o
 
+JOIN = False          # склеивать все меши в один объект (меньше узлов и отрисовок в Godot)
+KEEP_SEPARATE = ("cloth_",)
+
+
+def join_meshes():
+    objs = [o for o in bpy.data.objects if o.type == 'MESH' and not o.name.startswith(KEEP_SEPARATE)]
+    if len(objs) < 2:
+        return
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.convert(target='MESH')     # применить фаски/сабдив до склейки
+    bpy.ops.object.join()
+
+
 def export(name):
+    if JOIN:
+        join_meshes()
     for o in bpy.data.objects:
         o.select_set(o.type == 'MESH')
     path = os.path.join(OUT, name + ".glb")

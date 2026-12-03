@@ -1,13 +1,20 @@
 extends Node3D
-## Гонка 1 — проспект Аль-Фараби. Тома на Porsche GT3 RS цвета Тиффани против трёх таксистов.
-## 2 круга. Победа (1-е место) — уровень пройден, +20 Bueno.
+## Гонка 1 — ночной проспект Аль-Фараби. Тома на спорткаре цвета Тиффани против пяти таксистов,
+## в потоке мирных машин. 3 круга. Боты дожимают на прямых, блокируют и объезжают поток.
+## Нитро: Shift; копится в дрифте (Space) и в «слипстриме» — за спиной соперника.
+## Победа (1-е место) — уровень пройден, +20 Bueno.
 
 const Util = preload("res://scripts/core/util.gd")
 const Car = preload("res://scripts/race/car.gd")
 const PauseScript = preload("res://scripts/ui/pause_menu.gd")
 const Radio = preload("res://scripts/audio/radio.gd")
+const UIStyle = preload("res://scripts/ui/ui_style.gd")
+const FancyBar = preload("res://scripts/ui/fancy_bar.gd")
 
-const LAPS := 2
+const LAPS := 3
+const PLAYER_CAR := "res://assets/cars/player.glb"
+const RIVAL_CARS := ["res://assets/cars/taxi.glb"]
+const TRAFFIC_CARS := ["res://assets/cars/sedan.glb", "res://assets/cars/hatchback.glb", "res://assets/cars/suv.glb"]
 const ROAD_W := 14.0
 const LEVEL_ID := "race_alfarabi"
 
@@ -25,10 +32,16 @@ var _t := 3.5
 var _race_time := 0.0
 var _finish_order: Array = []
 
-var _lbl_info: Label
 var _lbl_big: Label
 var _lbl_msg: Label
-var _nitro_bar: ProgressBar
+var _nitro_bar: Control
+var _place_lbl: Label
+var _lap_lbl: Label
+var _speed_lbl: Label
+var _time_lbl: Label
+var _map: Control
+var traffic: Array = []
+var _slip_lbl: Label
 
 
 func _ready() -> void:
@@ -37,6 +50,7 @@ func _ready() -> void:
 	_build_track()
 	_build_scenery()
 	_spawn_cars()
+	_spawn_traffic()
 	_build_hud()
 	add_child(PauseScript.new())
 	radio = Radio.new()
@@ -51,35 +65,62 @@ func _ready() -> void:
 
 
 func _env() -> void:
+	## Ночь: тёмно-синее небо со звёздами, оранжевые фонари, неон, мокрый асфальт.
 	var env := Environment.new()
 	var sky := Sky.new()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.35, 0.35, 0.75)
-	sm.sky_horizon_color = Color(1.0, 0.62, 0.42)
-	sm.ground_horizon_color = Color(1.0, 0.62, 0.42)
-	sm.ground_bottom_color = Color(0.25, 0.2, 0.25)
+	var sm := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = """
+shader_type sky;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void sky() {
+	float y = EYEDIR.y;
+	vec3 top = vec3(0.01, 0.015, 0.05);
+	vec3 hor = vec3(0.10, 0.07, 0.18);
+	vec3 c = mix(hor, top, smoothstep(-0.05, 0.5, y));
+	// городская засветка у горизонта
+	c += vec3(0.35, 0.16, 0.12) * pow(max(0.0, 1.0 - abs(y) * 6.0), 3.0) * 0.6;
+	// звёзды
+	vec2 uv = vec2(atan(EYEDIR.x, EYEDIR.z), asin(y)) * 160.0;
+	float st = step(0.996, hash(floor(uv))) * smoothstep(0.05, 0.3, y);
+	c += vec3(st) * (0.6 + 0.4 * sin(TIME * 2.0 + hash(floor(uv)) * 20.0));
+	// луна
+	vec3 md = normalize(vec3(-0.4, 0.35, -0.85));
+	float m = smoothstep(0.9994, 0.9997, dot(EYEDIR, md));
+	c += vec3(1.0, 0.97, 0.88) * m * 2.0 + vec3(0.25, 0.27, 0.35) * pow(max(dot(EYEDIR, md), 0.0), 200.0);
+	COLOR = c;
+}
+"""
+	sm.shader = sh
 	sky.sky_material = sm
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.5
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.9
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.35, 0.4, 0.65)
+	env.ambient_light_energy = 0.35
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = 4 if Engine.get_version_info().minor >= 4 else Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.25
 	env.glow_enabled = true
+	env.glow_intensity = 0.9
+	env.glow_bloom = 0.12
+	env.glow_hdr_threshold = 0.9
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.2
+	env.adjustment_saturation = 1.25
 	env.fog_enabled = true
-	env.fog_light_color = Color(1.0, 0.7, 0.55)
-	env.fog_density = 0.002
+	env.fog_light_color = Color(0.18, 0.12, 0.25)
+	env.fog_density = 0.004
+	env.ssao_enabled = Game.quality >= 1
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-25, -60, 0)
-	sun.light_color = Color(1.0, 0.78, 0.6)
-	sun.light_energy = 1.0
-	sun.shadow_enabled = true
-	add_child(sun)
+	var moon := DirectionalLight3D.new()
+	moon.rotation_degrees = Vector3(-35, 160, 0)
+	moon.light_color = Color(0.55, 0.62, 0.9)
+	moon.light_energy = 0.35
+	moon.shadow_enabled = true
+	moon.directional_shadow_max_distance = 40.0
+	add_child(moon)
 
 
 # ---------------------------------------------------------------- трасса
@@ -111,11 +152,14 @@ func _build_track() -> void:
 	add_child(path)
 
 	# земля
-	_static_box(Vector3(45, -0.6, -50), Vector3(400, 1, 400), Color(0.33, 0.55, 0.3))
+	_static_box(Vector3(45, -0.6, -50), Vector3(400, 1, 400), Color(0.07, 0.1, 0.08))
 
-	var road_mat := Util.make_mat(Color(0.22, 0.22, 0.25))
-	var wall_mat := Util.make_mat(Color(0.9, 0.9, 0.9))
-	var wall_mat2 := Util.make_mat(Color(0.85, 0.2, 0.2))
+	var road_mat := StandardMaterial3D.new()
+	road_mat.albedo_color = Color(0.11, 0.11, 0.13)
+	road_mat.roughness = 0.22                     # мокрый асфальт — бликует от фонарей
+	road_mat.metallic = 0.15
+	var wall_mat := Util.make_mat(Color(0.85, 0.85, 0.88))
+	var wall_mat2 := Util.glow_mat(Color(1.0, 0.25, 0.35), 0.6)
 	var step := 4.0
 	var d := 0.0
 	var i := 0
@@ -188,8 +232,33 @@ func _static_box(pos: Vector3, size: Vector3, color: Color) -> void:
 	add_child(b)
 
 
+const WINDOWS_SHADER := """
+shader_type spatial;
+render_mode cull_back;
+uniform vec3 wall = vec3(0.12, 0.12, 0.16);
+uniform float seed = 1.0;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + seed) * 43758.5453); }
+varying vec3 wpos;
+varying vec3 wnorm;
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
+void fragment() {
+	vec2 g = abs(wnorm.x) > 0.5 ? vec2(wpos.z, wpos.y) : vec2(wpos.x, wpos.y);
+	vec2 cell = floor(g / vec2(2.2, 3.0));
+	vec2 f = fract(g / vec2(2.2, 3.0));
+	float win = step(0.25, f.x) * step(f.x, 0.75) * step(0.3, f.y) * step(f.y, 0.8);
+	float lit = step(0.55, hash(cell));
+	vec3 warm = mix(vec3(1.0, 0.75, 0.4), vec3(0.6, 0.85, 1.0), step(0.85, hash(cell + 3.0)));
+	ALBEDO = wall;
+	ROUGHNESS = 0.8;
+	if (abs(wnorm.y) < 0.5) {
+		EMISSION = warm * win * lit * 2.2;
+		ALBEDO = mix(wall, vec3(0.05, 0.06, 0.1), win * (1.0 - lit));
+	}
+}
+"""
+
 func _build_scenery() -> void:
-	# горы Алматы на горизонте
+	# горы Алматы на горизонте — тёмные силуэты
 	for k in 7:
 		var m := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
@@ -197,21 +266,16 @@ func _build_scenery() -> void:
 		cm.bottom_radius = 70.0 + (k % 3) * 20.0
 		cm.height = 90.0 + (k % 2) * 40.0
 		cm.radial_segments = 6
-		cm.material = Util.make_mat(Color(0.45, 0.5, 0.65))
+		cm.material = Util.make_mat(Color(0.05, 0.06, 0.12))
 		m.mesh = cm
 		m.position = Vector3(-200 + k * 75.0, cm.height / 2 - 5, -330)
 		add_child(m)
-		var cap := MeshInstance3D.new()
-		var cc := CylinderMesh.new()
-		cc.top_radius = 0.0
-		cc.bottom_radius = cm.bottom_radius * 0.3
-		cc.height = cm.height * 0.3
-		cc.radial_segments = 6
-		cc.material = Util.make_mat(Color(0.97, 0.97, 1.0))
-		cap.mesh = cc
-		cap.position = m.position + Vector3(0, cm.height * 0.35, 0)
-		add_child(cap)
-	# дома и деревья вдоль проспекта
+	var wsh := Shader.new()
+	wsh.code = WINDOWS_SHADER
+	var lamp_head := Util.glow_mat(Color(1.0, 0.75, 0.4), 4.0)
+	var pole_mat := Util.make_mat(Color(0.2, 0.2, 0.23))
+	var neon := [Color(1.0, 0.2, 0.6), Color(0.2, 0.9, 1.0), Color(0.6, 0.3, 1.0), Color(1.0, 0.7, 0.1)]
+	var signs := ["ШАУРМА 24", "КАЗИНО", "ТЦ «ДОСТЫК»", "АПТЕКА", "КАРАОКЕ", "BUENO"]
 	var d := 0.0
 	var k := 0
 	while d < track_len:
@@ -220,15 +284,50 @@ func _build_scenery() -> void:
 		var dir := (b - a).normalized()
 		var side := Vector3(-dir.z, 0, dir.x)
 		var out := 1.0 if k % 2 == 0 else -1.0
-		var tp := a + side * out * (ROAD_W / 2 + 4.0)
-		add_child(Util.cylinder(0.2, 3.0, Color(0.45, 0.3, 0.2), tp + Vector3(0, 1.5, 0)))
-		add_child(Util.sphere(1.6, Color(0.2, 0.5 + (k % 3) * 0.08, 0.25), tp + Vector3(0, 3.8, 0)))
-		if k % 3 == 0:
-			var h := 12.0 + (k * 7) % 20
-			var bp := a + side * out * (ROAD_W / 2 + 16.0)
-			var colors := [Color(0.85, 0.8, 0.7), Color(0.7, 0.75, 0.85), Color(0.9, 0.7, 0.6)]
-			add_child(Util.box(Vector3(10, h, 10), colors[k % 3], bp + Vector3(0, h / 2, 0)))
-		d += 14.0
+		# фонарь: столб + светящаяся голова; настоящий свет — через один
+		var lp := a + side * out * (ROAD_W / 2 + 1.6)
+		var pole := Util.cylinder(0.12, 7.0, Color.WHITE, lp + Vector3(0, 3.5, 0))
+		pole.material_override = pole_mat
+		add_child(pole)
+		var head := Util.box(Vector3(0.9, 0.18, 0.4), Color.WHITE, lp + Vector3(0, 7.0, 0) - side * out * 0.6)
+		head.material_override = lamp_head
+		add_child(head)
+		if k % 2 == 0:
+			var l := OmniLight3D.new()
+			l.position = lp + Vector3(0, 6.2, 0) - side * out * 1.5
+			l.light_color = Color(1.0, 0.72, 0.42)
+			l.light_energy = 2.2
+			l.omni_range = 16.0
+			l.omni_attenuation = 1.2
+			l.shadow_enabled = false
+			add_child(l)
+		# дома с огнями в окнах
+		if k % 2 == 1:
+			var h := 14.0 + (k * 7) % 28
+			var w := 12.0 + (k % 3) * 4.0
+			var bp := a + side * out * (ROAD_W / 2 + 14.0 + (k % 3) * 3.0)
+			var bmesh := Util.box(Vector3(w, h, 10), Color.WHITE, bp + Vector3(0, h / 2, 0))
+			var bm := ShaderMaterial.new()
+			bm.shader = wsh
+			bm.set_shader_parameter("seed", float(k) * 1.37)
+			bm.set_shader_parameter("wall", Vector3(0.1 + (k % 3) * 0.03, 0.1, 0.14 + (k % 2) * 0.03))
+			bmesh.material_override = bm
+			bmesh.rotation.y = atan2(-dir.x, -dir.z)
+			add_child(bmesh)
+			# неоновая вывеска на каждом третьем доме
+			if k % 3 == 1:
+				var sign := Label3D.new()
+				sign.text = signs[k % signs.size()]
+				sign.font = UIStyle.font(900)
+				sign.font_size = 160
+				sign.pixel_size = 0.012
+				sign.modulate = neon[k % neon.size()] * 2.2
+				sign.outline_size = 0
+				sign.position = bp + Vector3(0, minf(h - 2.0, 7.0), 0) - side * out * 5.1
+				sign.rotation.y = atan2(-side.x * out, -side.z * out) + PI
+				sign.double_sided = false
+				add_child(sign)
+		d += 16.0
 		k += 1
 	add_child(Util.label3d("пр. АЛЬ-ФАРАБИ", track.sample_baked(60.0) + Vector3(10, 6, 0), 140))
 
@@ -238,14 +337,20 @@ func _build_scenery() -> void:
 func _spawn_cars() -> void:
 	var specs := [
 		{"name": "Тома", "ai": false, "color": Color(0.506, 0.847, 0.816), "speed": 0.0},
-		{"name": "Таксист Ерлан", "ai": true, "color": Color(1.0, 0.85, 0.1), "speed": 28.0},
-		{"name": "Таксист Болат", "ai": true, "color": Color(1.0, 0.9, 0.3), "speed": 29.5},
-		{"name": "Таксист Серик", "ai": true, "color": Color(0.95, 0.75, 0.15), "speed": 30.5},
+		{"name": "Ерлан", "ai": true, "color": Color(1.0, 0.85, 0.1), "speed": 30.0},
+		{"name": "Болат", "ai": true, "color": Color(1.0, 0.9, 0.3), "speed": 31.2},
+		{"name": "Серик", "ai": true, "color": Color(0.95, 0.75, 0.15), "speed": 32.2},
+		{"name": "Дамир", "ai": true, "color": Color(1.0, 0.8, 0.2), "speed": 33.0},
+		{"name": "Ахмед «Шумахер»", "ai": true, "color": Color(1.0, 0.65, 0.1), "speed": 34.3},
 	]
 	var p0 := track.sample_baked(0.0)
 	var t := track.sample_baked(2.0) - p0
 	var yaw := atan2(-t.x, -t.z)
-	for i in specs.size():
+	var right := Vector3(-t.normalized().z, 0, t.normalized().x)
+	# Тома стартует последней — придётся обгонять всех
+	var order := [1, 2, 3, 4, 5, 0]
+	for slot in order.size():
+		var i: int = order[slot]
 		var s: Dictionary = specs[i]
 		var car := Car.new()
 		car.is_ai = s.ai
@@ -254,10 +359,15 @@ func _spawn_cars() -> void:
 		car.ai_speed = s.speed
 		car.track = track
 		car.track_length = track_len
-		car.lane = [-3.0, 3.0, -3.0, 3.0][i]
-		var row := 1 + int(i / 2.0)
-		var col := -3.0 if i % 2 == 0 else 3.0
-		car.position = p0 + Vector3(col, 0.6, row * 7.0)
+		car.headlights = not s.ai
+		if s.ai:
+			car.model_path = RIVAL_CARS[i % RIVAL_CARS.size()]
+		else:
+			car.model_path = PLAYER_CAR
+		var col := -3.0 if slot % 2 == 0 else 3.0
+		car.lane = col
+		car.target_lane = col
+		car.position = p0 + right * col - t.normalized() * (6.0 + slot * 6.5) + Vector3(0, 0.6, 0)
 		car.rotation.y = yaw
 		add_child(car)
 		cars.append(car)
@@ -265,74 +375,102 @@ func _spawn_cars() -> void:
 			player_car = car
 
 
+func _spawn_traffic() -> void:
+	## Мирный поток: медленные машины по своей полосе, их надо объезжать.
+	var n := 7
+	var colors := [Color(0.7, 0.7, 0.75), Color(0.3, 0.35, 0.5), Color(0.6, 0.2, 0.2), Color(0.9, 0.9, 0.85), Color(0.2, 0.2, 0.22)]
+	for i in n:
+		var car := Car.new()
+		car.is_ai = true
+		car.is_traffic = true
+		car.driver_name = ""
+		car.body_color = colors[i % colors.size()]
+		car.ai_speed = randf_range(13.0, 18.0)
+		car.track = track
+		car.track_length = track_len
+		car.model_path = TRAFFIC_CARS[i % TRAFFIC_CARS.size()]
+		var off := track_len * (0.12 + float(i) / n * 0.85)
+		var lane := -3.5 if i % 2 == 0 else 3.5
+		car.lane = lane
+		car.target_lane = lane
+		var p := track.sample_baked(off)
+		var p2 := track.sample_baked(fposmod(off + 2.0, track_len))
+		var dir := (p2 - p).normalized()
+		car.position = p + Vector3(-dir.z, 0, dir.x) * -lane + Vector3(0, 0.6, 0)
+		car.rotation.y = atan2(-dir.x, -dir.z)
+		add_child(car)
+		traffic.append(car)
+
+
 # ---------------------------------------------------------------- HUD
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	var ls := LabelSettings.new()
-	ls.font_size = 28
-	ls.outline_size = 8
-	ls.outline_color = Color.BLACK
-	_lbl_info = Label.new()
-	_lbl_info.label_settings = ls
-	_lbl_info.position = Vector2(24, 18)
-	layer.add_child(_lbl_info)
-
-	_nitro_bar = ProgressBar.new()
-	_nitro_bar.show_percentage = false
-	_nitro_bar.position = Vector2(24, 182)
-	_nitro_bar.custom_minimum_size = Vector2(260, 18)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color(0.3, 0.7, 1.0)
-	fill.set_corner_radius_all(9)
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0, 0, 0, 0.55)
-	bg.set_corner_radius_all(9)
-	_nitro_bar.add_theme_stylebox_override("fill", fill)
-	_nitro_bar.add_theme_stylebox_override("background", bg)
+	# место — крупно слева сверху
+	_place_lbl = UIStyle.label("6/6", 86, UIStyle.CREAM, 900)
+	_place_lbl.position = Vector2(30, 14)
+	layer.add_child(_place_lbl)
+	_lap_lbl = UIStyle.label("КРУГ 1/3", 26, UIStyle.TIFFANY)
+	_lap_lbl.position = Vector2(36, 120)
+	layer.add_child(_lap_lbl)
+	_time_lbl = UIStyle.label("0.0", 22, UIStyle.CREAM, 700)
+	_time_lbl.position = Vector2(36, 158)
+	layer.add_child(_time_lbl)
+	# спидометр и нитро — справа снизу
+	_speed_lbl = UIStyle.label("0", 90, UIStyle.CREAM, 900)
+	_speed_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_speed_lbl.offset_left = -330
+	_speed_lbl.offset_top = -210
+	_speed_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_speed_lbl.size = Vector2(240, 110)
+	layer.add_child(_speed_lbl)
+	var kmh := UIStyle.label("км/ч", 22, UIStyle.TIFFANY)
+	kmh.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	kmh.offset_left = -84
+	kmh.offset_top = -132
+	layer.add_child(kmh)
+	_nitro_bar = FancyBar.new()
+	_nitro_bar.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_nitro_bar.offset_left = -360
+	_nitro_bar.offset_right = -40
+	_nitro_bar.offset_top = -84
+	_nitro_bar.offset_bottom = -58
+	_nitro_bar.color_a = Color(0.25, 0.65, 1.0)
+	_nitro_bar.color_b = Color(0.55, 0.95, 1.0)
+	_nitro_bar.segments = 5
 	layer.add_child(_nitro_bar)
+	var nl := UIStyle.label("НИТРО  Shift", 16, Color(0.6, 0.9, 1.0))
+	nl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	nl.offset_left = -356
+	nl.offset_top = -50
+	layer.add_child(nl)
+	_slip_lbl = UIStyle.label("СЛИПСТРИМ +НИТРО", 20, Color(0.6, 0.95, 1.0))
+	_slip_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_slip_lbl.offset_left = -360
+	_slip_lbl.offset_top = -250
+	_slip_lbl.visible = false
+	layer.add_child(_slip_lbl)
 
-	var big := LabelSettings.new()
-	big.font_size = 110
-	big.outline_size = 16
-	big.outline_color = Color.BLACK
-	_lbl_big = Label.new()
-	_lbl_big.label_settings = big
+	_lbl_big = UIStyle.label("", 120, UIStyle.CREAM, 900)
 	_lbl_big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl_big.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_lbl_big.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(_lbl_big)
-
-	var ms := LabelSettings.new()
-	ms.font_size = 26
-	ms.outline_size = 8
-	ms.outline_color = Color.BLACK
-	ms.font_color = Color(1, 0.95, 0.55)
-	_lbl_msg = Label.new()
-	_lbl_msg.label_settings = ms
+	_lbl_msg = UIStyle.label("", 26, UIStyle.YELLOW, 700)
 	_lbl_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl_msg.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_lbl_msg.offset_top = 120
 	layer.add_child(_lbl_msg)
-
-	var hint := Label.new()
-	var hs := LabelSettings.new()
-	hs.font_size = 16
-	hs.outline_size = 5
-	hs.outline_color = Color.BLACK
-	hint.label_settings = hs
-	hint.text = "W/S — газ/тормоз   A/D — руль   Space — ручник (дрифт копит нитро)   Shift — нитро   R — на трассу   N — след. трек   M — радио вкл/выкл   Esc — пауза"
+	var hint := UIStyle.label("W/S газ-тормоз   A/D руль   Space ручник (дрифт копит нитро)   Shift нитро   R на трассу   N след. трек   M радио   Esc пауза", 14, Color(1, 1, 1, 0.75), 500, "Rubik")
 	hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	hint.offset_left = 24
 	hint.offset_top = -36
 	layer.add_child(hint)
-	_lbl_msg.text = "Гонка 2 круга против таксистов. Приди первой!"
+	_lbl_msg.text = "Ночная гонка: 3 круга против пятерых таксистов. Стартуешь последней!"
 
 	var rpanel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.05, 0.08, 0.75)
-	sb.set_corner_radius_all(14)
+	var sb := UIStyle.box(Color(0.06, 0.05, 0.12, 0.8), 16, UIStyle.INK, 3, 4)
 	sb.content_margin_left = 16
 	sb.content_margin_right = 16
 	sb.content_margin_top = 8
@@ -343,14 +481,67 @@ func _build_hud() -> void:
 	rpanel.offset_right = -24
 	rpanel.offset_top = 20
 	layer.add_child(rpanel)
-	_radio_lbl = Label.new()
-	var rs := LabelSettings.new()
-	rs.font_size = 20
-	rs.font_color = Color(0.506, 0.847, 0.816)
-	_radio_lbl.label_settings = rs
+	_radio_lbl = UIStyle.label("Радио включится на старте", 18, UIStyle.TIFFANY, 600, "Rubik")
 	_radio_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_radio_lbl.text = "Радио включится на старте"
 	rpanel.add_child(_radio_lbl)
+
+	# мини-карта трассы
+	_map = _TrackMap.new()
+	_map.race = self
+	_map.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_map.offset_left = 24
+	_map.offset_right = 284
+	_map.offset_top = -330
+	_map.offset_bottom = -60
+	layer.add_child(_map)
+
+
+class _TrackMap extends Control:
+	const UIS = preload("res://scripts/ui/ui_style.gd")
+	var race: Node
+	var _pts := PackedVector2Array()
+	var _rect := Rect2()
+
+	func _process(_d: float) -> void:
+		queue_redraw()
+
+	func _to(p: Vector3) -> Vector2:
+		var s := minf(size.x / _rect.size.x, size.y / _rect.size.y) * 0.9
+		var c := size / 2.0
+		return c + (Vector2(p.x, p.z) - _rect.get_center()) * s
+
+	func _draw() -> void:
+		if race == null or race.track == null:
+			return
+		if _pts.is_empty():
+			var mn := Vector2(INF, INF)
+			var mx := Vector2(-INF, -INF)
+			var d := 0.0
+			var raw := []
+			while d < race.track_len:
+				var p: Vector3 = race.track.sample_baked(d)
+				raw.append(p)
+				mn = mn.min(Vector2(p.x, p.z))
+				mx = mx.max(Vector2(p.x, p.z))
+				d += 4.0
+			_rect = Rect2(mn, mx - mn)
+			for p in raw:
+				_pts.append(_to(p))
+			_pts.append(_pts[0])
+		draw_polyline(_pts, UIS.INK, 14.0, true)
+		draw_polyline(_pts, Color(0.75, 0.75, 0.85), 7.0, true)
+		draw_circle(_pts[0], 6, UIS.CREAM)
+		for c in race.traffic:
+			draw_circle(_to(c.global_position), 4, Color(0.6, 0.6, 0.65))
+		for c in race.cars:
+			if c == race.player_car:
+				continue
+			draw_circle(_to(c.global_position), 7, UIS.INK)
+			draw_circle(_to(c.global_position), 5, UIS.YELLOW)
+		if race.player_car:
+			var pp := _to(race.player_car.global_position)
+			draw_circle(pp, 10, UIS.INK)
+			draw_circle(pp, 7.5, UIS.PINK)
 
 
 # ---------------------------------------------------------------- цикл гонки
@@ -387,10 +578,47 @@ func _physics_process(delta: float) -> void:
 
 
 func _rubber_band() -> void:
+	## Резинка: отставшие боты подтягиваются, ушедшие далеко вперёд — чуть сбавляют.
+	## Сильнее, чем раньше, — чтобы гонка шла «бампер в бампер» до финиша.
 	for c in cars:
 		if c.is_ai:
 			var gap: float = c.progress - player_car.progress
-			c.ai_bonus = clampf(-gap / 40.0, -3.0, 3.0)
+			c.ai_bonus = clampf(-gap / 35.0, -3.0, 2.5)
+	# перестроения ботов: объехать поток, а если Тома сзади вплотную — закрыть ей полосу
+	var p_off := track.get_closest_offset(player_car.global_position)
+	var p_lane := _lane_of(player_car, p_off)
+	for c in cars:
+		if not c.is_ai:
+			continue
+		var off := track.get_closest_offset(c.global_position)
+		var want: float = c.target_lane
+		for t in traffic:
+			var dt := fposmod(track.get_closest_offset(t.global_position) - off, track_len)
+			if dt < 22.0 and absf(t.lane - c.lane) < 2.5:
+				want = -t.lane
+		var behind := fposmod(off - p_off, track_len)
+		if behind > 3.0 and behind < 14.0 and c.ai_speed >= 33.0:
+			want = clampf(p_lane, -3.5, 3.5)        # блок
+		c.target_lane = want
+	# слипстрим: за спиной соперника копится нитро
+	var slip := false
+	for c in cars:
+		if c == player_car:
+			continue
+		var ahead := fposmod(track.get_closest_offset(c.global_position) - p_off, track_len)
+		if ahead > 2.0 and ahead < 13.0 and absf(_lane_of(c, ahead + p_off) - p_lane) < 2.0:
+			slip = true
+	if slip:
+		player_car.nitro = minf(player_car.nitro + 14.0 * get_physics_process_delta_time(), 100.0)
+	_slip_lbl.visible = slip
+
+
+func _lane_of(car: Node3D, off: float) -> float:
+	var p := track.sample_baked(fposmod(off, track_len))
+	var p2 := track.sample_baked(fposmod(off + 1.0, track_len))
+	var dir := (p2 - p).normalized()
+	var right := Vector3(-dir.z, 0, dir.x) * -1.0
+	return (car.global_position - p).dot(right)
 
 
 func _position_of(car: Node) -> int:
@@ -406,10 +634,13 @@ func _update_hud() -> void:
 		return
 	var lap := clampi(int(floor(player_car.progress / track_len)) + 1, 1, LAPS)
 	var pos := _position_of(player_car)
-	_lbl_info.text = "Круг %d / %d\nМесто %d / %d\n%d км/ч   %s\nНитро" % [
-		lap, LAPS, pos, cars.size(), int(absf(player_car.speed) * 3.6),
-		"%.1f с" % _race_time]
+	_place_lbl.text = "%d/%d" % [pos, cars.size()]
+	_place_lbl.label_settings.font_color = UIStyle.YELLOW if pos == 1 else UIStyle.CREAM
+	_lap_lbl.text = "КРУГ %d/%d" % [lap, LAPS]
+	_time_lbl.text = "%d:%04.1f" % [int(_race_time) / 60, fmod(_race_time, 60.0)]
+	_speed_lbl.text = str(int(absf(player_car.speed) * 3.6))
 	_nitro_bar.value = player_car.nitro
+	_nitro_bar.pulse = player_car.boosting
 
 
 func _on_now_playing(text: String) -> void:

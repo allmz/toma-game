@@ -7,6 +7,7 @@ from apartment_props import mat, srgb, box, cyl, sphere, torus, cushion, reset
 K.OUT = os.path.join(os.path.dirname(__file__), "..", "..", "assets", "models", "yard")
 os.makedirs(K.OUT, exist_ok=True)
 export = K.export
+K.JOIN = True
 R = random.Random(5)
 
 BLACK = lambda: mat("black", srgb("1d1d20"), 0.5)

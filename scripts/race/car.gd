@@ -7,9 +7,12 @@ const Util = preload("res://scripts/core/util.gd")
 const GRAVITY := 30.0
 
 var is_ai := false
+var is_traffic := false        # мирный поток: медленно, своей полосой, в зачёт не идёт
+var headlights := false
+var model_path := ""           # реальная модель машины (GLB); пусто — простая коробочная
 var driver_name := "Тома"
 var body_color := Color(0.506, 0.847, 0.816)   # Тиффани
-var max_speed := 34.0
+var max_speed := 38.0
 var accel := 16.0
 var controls_enabled := false
 
@@ -19,6 +22,8 @@ var track_length := 1.0
 var lane := 0.0
 var ai_speed := 29.0
 var ai_bonus := 0.0
+var target_lane := 0.0        # куда перестраивается бот (гонка задаёт: блок, обгон, объезд потока)
+var on_straight := false
 
 # прогресс
 var progress := 0.0
@@ -53,20 +58,72 @@ func _build_visual() -> void:
 	var v := Node3D.new()
 	v.name = "Visual"
 	add_child(v)
+	if model_path != "" and ResourceLoader.exists(model_path):
+		_build_model(v)
+	else:
+		_build_box_car(v)
+	if headlights:
+		for x in [-0.6, 0.6]:
+			var sl := SpotLight3D.new()
+			sl.position = Vector3(x, 0.7, -2.1)
+			sl.rotation_degrees = Vector3(-6, 0, 0)
+			sl.light_color = Color(1.0, 0.95, 0.85)
+			sl.light_energy = 6.0
+			sl.spot_range = 45.0
+			sl.spot_angle = 28.0
+			sl.shadow_enabled = false
+			v.add_child(sl)
+	if is_ai and not is_traffic:
+		var l := Util.label3d(driver_name, Vector3(0, 2.3, 0), 40)
+		l.modulate = Color(1, 0.9, 0.5)
+		l.no_depth_test = false
+		v.add_child(l)
+
+
+func _build_model(v: Node3D) -> void:
+	var inst: Node3D = load(model_path).instantiate()
+	v.add_child(inst)
+	# подгоняем длину под 4.4 м, колёса на землю; модель смотрит в +Z → разворачиваем
+	var box := AABB()
+	var first := true
+	for m in inst.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		var bb := mi.transform * mi.get_aabb()
+		box = bb if first else box.merge(bb)
+		first = false
+	var long := maxf(box.size.z, box.size.x)
+	var k := 4.4 / maxf(long, 0.01)
+	inst.scale = Vector3.ONE * k
+	if box.size.x > box.size.z:
+		inst.rotation.y = PI / 2
+	else:
+		inst.rotation.y = PI
+	inst.position.y = -box.position.y * k
+	# фары и стопы светятся поверх модели
+	for x in [-0.62, 0.62]:
+		var hl := Util.box(Vector3(0.3, 0.08, 0.04), Color(1, 1, 0.9), Vector3(x, 0.72, -2.2))
+		hl.mesh.material = Util.glow_mat(Color(1, 1, 0.85), 3.0)
+		v.add_child(hl)
+		var tl := Util.box(Vector3(0.36, 0.07, 0.04), Color(1, 0.1, 0.1), Vector3(x, 0.8, 2.2))
+		tl.mesh.material = Util.glow_mat(Color(1, 0.08, 0.08), 2.5)
+		v.add_child(tl)
+
+
+func _build_box_car(v: Node3D) -> void:
 	v.add_child(Util.box(Vector3(1.9, 0.55, 4.4), body_color, Vector3(0, 0.55, 0)))
 	v.add_child(Util.box(Vector3(1.6, 0.25, 1.4), body_color, Vector3(0, 0.9, -1.4)))       # капот
 	var glass := Util.box(Vector3(1.45, 0.5, 1.9), Color(0.12, 0.15, 0.2), Vector3(0, 1.08, 0.2))
 	v.add_child(glass)
-	# заднее антикрыло GT3 RS
-	v.add_child(Util.box(Vector3(0.08, 0.5, 0.2), Color(0.1, 0.1, 0.1), Vector3(-0.55, 1.05, 1.95)))
-	v.add_child(Util.box(Vector3(0.08, 0.5, 0.2), Color(0.1, 0.1, 0.1), Vector3(0.55, 1.05, 1.95)))
-	v.add_child(Util.box(Vector3(1.9, 0.07, 0.5), Color(0.1, 0.1, 0.1), Vector3(0, 1.32, 2.0)))
+	if not is_traffic:
+		v.add_child(Util.box(Vector3(0.08, 0.5, 0.2), Color(0.1, 0.1, 0.1), Vector3(-0.55, 1.05, 1.95)))
+		v.add_child(Util.box(Vector3(0.08, 0.5, 0.2), Color(0.1, 0.1, 0.1), Vector3(0.55, 1.05, 1.95)))
+		v.add_child(Util.box(Vector3(1.9, 0.07, 0.5), Color(0.1, 0.1, 0.1), Vector3(0, 1.32, 2.0)))
 	for x in [-0.65, 0.65]:
 		var hl := Util.box(Vector3(0.35, 0.15, 0.05), Color(1, 1, 0.9), Vector3(x, 0.65, -2.21))
-		hl.mesh.material = Util.glow_mat(Color(1, 1, 0.85), 2.0)
+		hl.mesh.material = Util.glow_mat(Color(1, 1, 0.85), 3.0)
 		v.add_child(hl)
 		var tl := Util.box(Vector3(0.4, 0.1, 0.05), Color(1, 0.1, 0.1), Vector3(x, 0.7, 2.21))
-		tl.mesh.material = Util.glow_mat(Color(1, 0.1, 0.1), 1.5)
+		tl.mesh.material = Util.glow_mat(Color(1, 0.1, 0.1), 2.0)
 		v.add_child(tl)
 	for x in [-0.95, 0.95]:
 		for z in [-1.4, 1.4]:
@@ -74,7 +131,6 @@ func _build_visual() -> void:
 			w.rotation_degrees = Vector3(0, 0, 90)
 			v.add_child(w)
 			_wheels.append(w)
-	v.add_child(Util.label3d(driver_name, Vector3(0, 2.2, 0), 48))
 
 
 func forward() -> Vector3:
@@ -105,6 +161,10 @@ func _physics_process(delta: float) -> void:
 		throttle = 0.0
 
 	var top := (ai_speed + ai_bonus) if is_ai else max_speed
+	if is_ai and on_straight and not is_traffic:
+		top += 2.5       # на прямых соперники «дожимают»
+	if is_traffic:
+		top = ai_speed
 	var acc := accel
 	if boosting:
 		top += 12.0
@@ -189,8 +249,10 @@ func _ai_drive() -> Vector2:
 	var c: Vector3 = track.sample_baked(fposmod(off + 55.0, track_length))
 	var bend := (b - a).normalized().angle_to((c - b).normalized())
 	var throttle := 1.0
-	if absf(speed) > lerpf(ai_speed, 17.0, clampf(bend / 1.2, 0.0, 1.0)):
+	on_straight = bend < 0.12
+	if absf(speed) > lerpf(ai_speed + ai_bonus, 17.0, clampf(bend / 1.2, 0.0, 1.0)):
 		throttle = -0.4
+	lane = move_toward(lane, target_lane, 2.2 * get_physics_process_delta_time())
 	return Vector2(throttle, steer)
 
 

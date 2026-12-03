@@ -203,18 +203,19 @@ def wood_dark():
 def asphalt():
     n = noise(8, 6, seed=20)
     grit = noise(256, 1, seed=21)
-    base = lerp(col("5a5c60"), col("43454a"), n * 0.6 + grit * 0.4)
-    patches = noise(3, 3, seed=22) > 0.7
-    base[patches] *= 0.85
+    # тёплый светлый асфальт (раньше был сине-серым и «грязным»)
+    base = lerp(col("7a746d"), col("5e5953"), n * 0.6 + grit * 0.4)
+    patches = noise(3, 3, seed=22) > 0.78
+    base[patches] *= 0.93
     save("asphalt", base, grit * 0.5 + n * 0.2, 4.0)
 
 
 def grass():
     n = noise(16, 6, seed=23)
     blades = noise(300, 1, seed=24)
-    base = lerp(col("6aa84a"), col("3f7a2f"), n * 0.5 + blades * 0.5)
-    dry = noise(4, 3, seed=25) > 0.72
-    base[dry] = lerp(base[dry], col("a59a5a"), 0.5)
+    base = lerp(col("7cc94f"), col("44932f"), n * 0.5 + blades * 0.5)
+    dry = noise(4, 3, seed=25) > 0.8
+    base[dry] = lerp(base[dry], col("b5b05a"), 0.35)
     save("grass", base, blades * 0.7 + n * 0.3, 5.0)
 
 
@@ -242,6 +243,24 @@ def panel_facade():
     h = n * 0.3
     h[seam] -= 0.6
     save("panel_facade", base, h, 3.0)
+
+
+def paving():
+    """Тротуарная плитка «кирпичик» — розовые, бежевые и серые камни ёлочкой-рядами."""
+    rows, cols = 16, 8
+    r = np.floor(Y * rows).astype(int)
+    xs = (X * cols + (r % 2) * 0.5) % 1.0
+    gy = (Y * rows) % 1.0
+    edge = np.minimum(np.minimum(xs, 1 - xs) * 2, np.minimum(gy, 1 - gy))
+    ci = (np.floor(X * cols + (r % 2) * 0.5)).astype(int) % cols
+    pick = np.random.default_rng(41).integers(0, 10, (rows, cols))[r % rows, ci]
+    palette = np.array([col("d9a79a"), col("cdb8a3"), col("b9b3ab"), col("c98f82"), col("e0cdb5")])
+    base = palette[np.clip(pick // 2, 0, 4)]
+    n = noise(24, 4, seed=42)
+    base = base * (0.88 + 0.16 * n)[..., None]
+    grout = edge < 0.07
+    base[grout] = col("8a8379")
+    save("paving", base, np.clip(edge / 0.12, 0, 1) * 0.8 + n * 0.2, 4.0)
 
 
 def rubber():

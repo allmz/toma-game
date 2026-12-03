@@ -170,7 +170,7 @@ func test_race() -> void:
 	check("player car accelerates", pc.speed > 25.0, pc.speed)
 	Input.action_release("move_forward")
 	# let AI drive the player car too, fast forward
-	pc.is_ai = true; pc.ai_speed = 36.0
+	pc.is_ai = true; pc.ai_speed = 38.0
 	var t := 0
 	while lvl._state == "race" and t < 60*120:
 		await frames(60); t += 60
