@@ -1,0 +1,542 @@
+=====================================================================
+ «ТОМА: ПУТЬ В РЕХАБ» — HANDOFF FOR THE NEXT AI ASSISTANT (GPT)
+ Written by Claude on 2026-12-17. Everything you need to continue.
+=====================================================================
+
+CONTENTS
+  0. PROMPT TO PASTE INTO GPT (start here)
+  1. What this project is
+  2. Where everything lives (paths, launchers, Godot)
+  3. Rules you must follow (owner's wishes + safety)
+  4. How to run, test and ship changes
+  5. Controls
+  6. Code map (what each file does)
+  7. Systems already built (what is DONE)
+  8. Asset pipelines (Tripo, Blender scripts, textures)
+  9. Current state, known issues, open questions
+ 10. Next tasks, in priority order
+ 11. Commit history (for orientation)
+ Appendix: the full design document is in docs/GDD.txt
+
+
+---------------------------------------------------------------------
+0. PROMPT TO PASTE INTO GPT
+---------------------------------------------------------------------
+
+You are continuing development of «Тома: Путь в рехаб», a personal 3D
+action-platformer made in Godot 4 for one player (my friend Тома) on my
+MacBook Air (Apple Silicon, 8 GB RAM). Another AI (Claude) built
+everything so far. Read the file
+~/Desktop/toma-game/docs/HANDOFF_FOR_GPT.txt completely before doing
+anything, then read docs/GDD.txt (the design document). The git repo
+is ~/Desktop/toma-game; Godot is ~/Desktop/Godot.app (version 4.7.2).
+
+Work rules:
+- This is a CONTINUATION of existing work. Do not start a new project,
+  do not rewrite or replace working systems, do not change the art
+  direction. Continue exactly where Claude stopped (section 10).
+- Talk to me in Russian. I am the owner (Алмаз / Qiwi).
+- Keep the existing architecture and style (scenes are built in
+  GDScript code, levels extend scripts/core/level_base.gd, UI uses
+  scripts/ui/ui_style.gd). Read the code before changing it.
+- After every change run the headless tests (section 4) and make sure
+  they print FAILS=0, then commit to git with a clear message.
+- The game must hold ~60 FPS on the MacBook Air: prefer MultiMesh,
+  shared materials, low-poly models, compressed textures.
+- Levels are always DAYTIME. Races are at NIGHT.
+- Never type my passwords, never buy anything, never spend ElevenLabs
+  credits without asking me first.
+
+TRIPO 3D (important): I am NOT logged in to Tripo (studio.tripo3d.ai)
+in your browser. When a task needs Tripo, open
+https://studio.tripo3d.ai and ask me to log in myself (my account is
+almazalihan411, Pro subscription). Do not enter credentials for me.
+After I log in, continue the Tripo steps from section 8 of the handoff.
+
+Your first tasks (details in section 10):
+1. Open the night race (Гонка: Аль-Фараби) and check the 6 new realistic
+   car models (player coupe + 4 taxi classes + crossover) look right:
+   scale, direction, glowing headlights / taxi roof signs. Tune race
+   difficulty so a human can win with nitro and slipstream.
+2. In Tripo: make Toma's missing animations (roll/dodge, crouch idle,
+   crouch walk, a Brazilian samba dance named "samba"), re-export
+   toma.glb with ALL old animations + the new ones, keep names.
+3. When I send the song «я тебя могну», convert it to
+   assets/music/super_ult.ogg (it plays during Toma's super-ult dance).
+4. Build location 3 «Микрозаймы "Быстро Деньги"» and location 4
+   «Turan University» (boss Сымбат) in the same quality as levels 1–2.
+5. Later: voice acting with ElevenLabs (ask me before generating),
+   cutscenes, the remaining locations from the GDD.
+Start by summarising to me what you understood and what you will do
+first.
+
+
+---------------------------------------------------------------------
+1. WHAT THIS PROJECT IS
+---------------------------------------------------------------------
+
+- Personal game, NOT for sale / Steam. Runs locally on the owner's Mac.
+  The characters are based on real friends who agreed: Тома (Томирис,
+  the heroine), Амина, Аружан, Сымбат (bosses). Real brands/music may
+  appear because it is private, but the current car models are
+  deliberately generic and unbranded (see section 9).
+- Genre: 3D action-platformer + races. References: SpongeBob: The Cosmic
+  Shake (overall quality target), Battle for Bikini Bottom, Jak and
+  Daxter, Witcher 3 (combat feel, dodge roll).
+- Story: in one night Тома crosses Almaty to reach a rehab in the
+  mountains. 13 locations + epilogue (dream in heaven, fight with angels,
+  God = Алмаз says «Тома, просыпайся, ты обосралась»). Kinder Bueno are
+  the coins. Running gags: Тома never manages to take a shower, a dead
+  Vaka (vape) in her pocket. Full GDD: docs/GDD.txt (exported from the
+  Claude Doc https://claude.ai/artifact/FxteGZkrhLJus7tU5DE9bs).
+- IMPORTANT overrides of the GDD made later by the owner:
+  * NO evening / night / dawn moods in normal levels — always bright
+    day. (The GDD's "acts lighting" line is outdated.)
+  * Races are always at night.
+  * Characters: semi-realistic "Fortnite level" (not primitive cartoon).
+    Тома is 180 cm, the other girls 175 cm. Аружан has dark skin
+    (African-American look), agreed with the owner.
+  * Toma's car: Tiffany-blue sports car. Taxi drivers in budget cars
+    (the owner named Chevrolet Cobalt, Daewoo Matiz, Hyundai Sonata,
+    Elantra — we made generic look-alike CLASSES without logos).
+  * Super-ult: Тома dances a Brazilian dance to the song «я тебя могну»
+    (owner will send the file) and deals 20% of every enemy's max HP.
+  * Gamepad not required: "like on a gamepad" means keyboard mechanics
+    such as dodge-roll and crouch. Gamepad is supported as a bonus.
+- Owner wanted the first levels "super cool", everything brought up to a
+  high level, then continue development.
+
+
+---------------------------------------------------------------------
+2. WHERE EVERYTHING LIVES
+---------------------------------------------------------------------
+
+On the owner's Mac (user "almaz"):
+  ~/Desktop/toma-game/            git repository = the Godot project
+  ~/Desktop/Godot.app             Godot 4.7.2 (standard, not .NET)
+  ~/Desktop/Играть в Тому.command  double-click → imports new assets,
+                                  then starts the game
+  ~/Desktop/Редактор Godot (Тома).command  opens the Godot editor
+  ~/Desktop/TOMA_HANDOFF_FOR_GPT.txt  a copy of this file
+
+Godot binary for the command line:
+  GODOT=~/Desktop/Godot.app/Contents/MacOS/Godot
+
+Save game: user://save.json, settings: user://settings.cfg
+  (macOS: ~/Library/Application Support/Godot/app_userdata/<project>/)
+
+There is no remote (GitHub) configured right now; work is committed to
+the local repo. The owner originally wanted a private GitHub repo — ask
+him before creating/pushing one.
+
+Repo layout:
+  project.godot        Forward+ renderer, autoload Game, allow_hidpi=false,
+                       VRAM-compressed textures by default
+  scenes/              tiny .tscn shells (menu, level_01_apartment,
+                       level_02_yard, race_01_alfarabi, test_level,
+                       character_lineup) — real content is built in code
+  scripts/core/        game.gd (autoload), level_base.gd, life_kit.gd,
+                       util.gd, day_sky.gdshader
+  scripts/player/      player.gd, super_dance.gd, toma_model.gd
+  scripts/characters/  rigged_character.gd (Tripo/Mixamo GLB driver),
+                       puppet.gd, girl_model.gd, character_presets.gd
+  scripts/enemies/     normis.gd, boss_bed.gd, boss_apashka.gd
+  scripts/objects/     pickups, projectiles, AoE markers, FX, pigeons,
+                       butterflies, wind_sway, follow_player, triggers
+  scripts/levels/      level_01_apartment.gd, level_02_yard.gd,
+                       test_level.gd, character_lineup.gd
+  scripts/race/        car.gd, race_01_alfarabi.gd
+  scripts/ui/          hud, minimap, inventory_ui, main_menu, pause_menu,
+                       ui_style, fancy_bar, hp_bar_3d
+  scripts/audio/       radio.gd (girls' songs on the car radio)
+  assets/characters/   toma, amina, aruzhan, symbat, patsan, apashka .glb
+                       (Tripo models, Mixamo-rigged, with animations)
+  assets/cars/         player.glb, taxi_budget.glb, taxi_mini.glb,
+                       taxi_midsize.glb, taxi_compact.glb, crossover.glb
+  assets/models/       props (apartment, v2, v3, yard, life, items, …)
+                       generated by the Blender scripts in tools/blender
+  assets/textures/     v2/ (asphalt, grass, panel_facade, paving, …),
+                       life/ (flowers atlas, chalk drawings, mural, …)
+  assets/music/        track_01..03.ogg (girls' songs; radio + menu)
+  assets/ui/icons/     item icons (rendered by tools/render_icons.gd)
+  assets/fonts/        Unbounded.ttf, Rubik.ttf (OFL)
+  tests/               test_all.gd/.tscn — headless gameplay tests
+  tools/               texture generators (python/PIL), Blender (bpy)
+                       prop generators, optimize_imports.py,
+                       render_icons.gd
+  docs/                GDD.txt, HANDOFF_FOR_GPT.txt (this file)
+
+
+---------------------------------------------------------------------
+3. RULES (owner's wishes + safety)
+---------------------------------------------------------------------
+
+- Language with the owner: Russian. Code comments are in Russian too.
+- Commit every finished step to git (local repo). Small, clear commits.
+- Performance target: stable ~60 FPS on MacBook Air 8 GB. Quality presets
+  exist (F9 cycles Low/Medium/High; Medium is default). Do not add
+  per-object lights with shadows, huge textures, or thousands of separate
+  MeshInstances — use MultiMesh (see level_base.add_instanced and
+  life_kit.flowers) and shared materials (level_base.tex_mat caches).
+- Daytime levels, night races (see above).
+- The owner enters his own passwords/sign-ins. Never type them. Never buy
+  or subscribe. Tripo credits are fine to use for the game (he has a Pro
+  subscription; ~2300 credits were left on 2026-12-03). ElevenLabs costs
+  his credits → ALWAYS ask before generating voice.
+- Downloads to his Mac: he allowed model exports from Tripo.
+- Do not delete his files except what the task needs.
+
+
+---------------------------------------------------------------------
+4. HOW TO RUN, TEST AND SHIP CHANGES
+---------------------------------------------------------------------
+
+Play: double-click ~/Desktop/Играть в Тому.command
+      (it runs `$GODOT --headless --import` first so new GLBs/PNGs are
+      imported, then launches the game).
+
+Editor: ~/Desktop/Редактор Godot (Тома).command, or
+      $GODOT --path ~/Desktop/toma-game -e
+
+Headless tests (must end with FAILS=0):
+  cd ~/Desktop/toma-game
+  $GODOT --headless --import            # after adding assets
+  $GODOT --headless --fixed-fps 60 --path . res://tests/test_all.tscn \
+        -- apartment yard combat race menu
+  You can pass only some test names after "--".
+  Tests cover: apartment flow (roach ambush, keys, bed boss, stairwell,
+  exit), yard (patsan ambush, construction slab, bus-stop exit), combat
+  (roll i-frames, heal, gnome invulnerability, 20% super dance, crafting,
+  boss tier), race (countdown, finishing with an AI-driven player), menu.
+
+Screenshots without a window are possible:
+  $GODOT --rendering-driver vulkan --resolution 1280x720 res://some_shot_scene.tscn
+  where the scene's script moves a Camera3D, waits a few frames and saves
+  get_viewport().get_texture().get_image().save_png(...), then quits.
+  ALWAYS call get_tree().quit() and use a timeout — a script error
+  otherwise leaves Godot hanging.
+
+Git:
+  git add -A && git commit -m "…"
+  (.godot/ is ignored; .import files ARE tracked.)
+
+
+---------------------------------------------------------------------
+5. CONTROLS
+---------------------------------------------------------------------
+
+Keyboard/mouse (main):
+  WASD / arrows move · Space jump (double jump) · Shift sprint
+  F or LMB attack (3-hit combo; with weapon: stick / nail stick / pipe)
+  Ctrl / Alt / RMB dodge-roll (i-frames; "perfect dodge" = slow-mo)
+  C crouch (enemies notice you only at 40% of the usual distance)
+  E heal (hold/spam: eats Bueno)
+  Q ult «Гном» (Тома turns into a gnome, invulnerable, fits under cars)
+  X super-ult «Самба» (dance, 4 pulses × 5% max HP to enemies in 16 m)
+  Tab / I inventory + crafting · M big map · R reset to checkpoint
+  Esc / P pause · F9 graphics quality · F3 FPS counter
+Gamepad (optional): A jump, B dodge, X/R2 attack, Y heal, L1 ult,
+  R1 super, L3/L2 sprint, R3 crouch, touchpad/back inventory,
+  D-pad down map, D-pad up reset, Start pause, right stick camera.
+Race: W gas, S brake, A/D steer, Space handbrake (drift fills
+  nitro), Shift nitro, R reset car.
+
+
+---------------------------------------------------------------------
+6. CODE MAP (key files and how they work)
+---------------------------------------------------------------------
+
+scripts/core/game.gd  (autoload "Game")
+  - LEVELS list (14 entries; only apartment, yard, race_alfarabi have
+    scenes so far), progress, Bueno counter, save/load (user://save.json)
+  - Inventory: items dict, ITEMS (vaka, keys, stick, nail_stick, pipe,
+    tape, nails, bolts, pipe_part, seeds), RECIPES
+    (nail_stick = stick + 5 nails + tape; pipe = pipe_part + 2 tape + 3
+    bolts), WEAPONS (damage / reach / speed), craft(), give_item()
+  - Quality presets (Game.quality 0/1/2, apply_quality()), settings.cfg,
+    F9/F3, input map setup_input() (keyboard + gamepad)
+
+scripts/core/level_base.gd  — base class for every level
+  - build() is overridden by each level; helpers: add_box, add_deco,
+    add_prop(model, pos, collision_size, yaw, collide) to place GLBs from
+    assets/models, tex_mat(texture, uv_scale, tint, roughness) (cached),
+    add_light, add_sign (Label3D), add_item(id, pos, count),
+    add_objective(pos) (minimap marker), add_normis (enemies with drops),
+    trigger zones, checkpoints.
+  - add_instanced(model, pos, yaw) + _flush_instances(): many identical
+    props (windows, balconies, AC units) are merged into MultiMeshes per
+    80×80 m cell — this is how facades stay cheap.
+  - Environment: custom sky shader day_sky.gdshader (gradient + clouds,
+    no TIME → radiance computed once), warm sun, fog with aerial
+    perspective; indoor levels use warm COLOR ambient.
+  - apply_quality(): per-preset SDFGI / volumetric fog / shadows /
+    lamp shadows; _optimize_meshes() sets visibility ranges.
+  - map_rect / map_height are read by the minimap.
+  - const Life = preload("res://scripts/core/life_kit.gd")
+
+scripts/core/life_kit.gd  — "make it alive" helpers
+  flowers()/flower_ring() (MultiMesh cross-quads with a wind shader,
+  atlas assets/textures/life/flowers.png: grass, dandelions, tulips,
+  daisies, marigolds, petunias), chalk()/wall_chalk() (chalk drawings),
+  mural(), pigeons() (flock that flies away when Тома comes near),
+  butterflies(), fluff() (poplar fluff particles around the player),
+  mountains() (Alatau ridge with snow on the horizon), sway() (trees,
+  bushes, laundry move in the wind).
+
+scripts/player/player.gd — Тома: movement, double jump, coyote time,
+  rail grinding, combo + weapons, aim assist, dodge-roll with i-frames
+  and perfect-dodge slow-mo (Engine.time_scale 0.35), crouch (smaller
+  capsule, can't stand under low ceilings), heal by eating Bueno,
+  ult gnome (8 s, invulnerable), super meter → super_dance.gd,
+  `invulnerable` getter (roll i-frames OR gnome OR dancing).
+scripts/player/super_dance.gd — disco floor, lights, confetti, camera
+  orbit; plays "samba" animation if present, else "dance_01"; music
+  assets/music/super_ult.ogg if present, else track_01 from 0:32.
+scripts/characters/rigged_character.gd — drives Tripo/Mixamo GLBs:
+  MODELS + HEIGHTS (toma 1.80, girls 1.75, patsan 1.78, apashka 1.58),
+  LOOPING list, CLIP_WINDOWS (which part of an attack clip to play),
+  manual AnimationPlayer advance + bone overlays, procedural crouch
+  fallback, attach_to_hand, set_weapon (loads assets/models/items/*.glb),
+  play_death. Animation names have "_001" suffixes stripped.
+scripts/enemies/normis.gd — common enemies (patsans, roaches):
+  HP bar above head, notice radius, punch, drops items on death,
+  freeze()/take_percent() for the super-ult.
+scripts/enemies/boss_bed.gd — Boss 1 «Кровать» (tier ИЗИ, level 1):
+  sleep → intro → suck in → pillows → slam with AoE marker → tired.
+scripts/enemies/boss_apashka.gd — Boss 2 «Апашка» (tier ОПАСНЫЙ,
+  level 3): slap, slipper throw / fan, slipper rain (AoE), charge,
+  angry phase at 50% HP.
+scripts/levels/level_01_apartment.gd — Квартира: bedroom (bed boss),
+  living room (sideboard with keys, TV, roach ambush), balcony, 3-floor
+  stairwell (warm tiles, geraniums, sunbeams, notice board, sleeping
+  cat Мурка, chalk heart), exit to the yard.
+scripts/levels/level_02_yard.gd — Двор: pastel panel buildings
+  (peach / mint with mural / lemon / blue), coloured balconies, palisades
+  with lilac + blossoming apple trees, tyre flower beds, paving path,
+  laundry, chalk drawings, pigeons, cats, butterflies, Alatau mountains,
+  playground, Lada, heating pipe (grind rail), garages, boss Апашка
+  arena near the arch; behind the arch: garage alley (patsan ambush,
+  kiosk), construction site (crane, scaffolds, slabs), bus-stop exit.
+scripts/race/car.gd — arcade car (player / AI / traffic): lanes,
+  rubber-band AI, slipstream, nitro, drift; loads a GLB (model_path),
+  scales it to model_length metres, centres it, adds glowing head/tail
+  lights, headlight SpotLights at night, a glowing taxi roof sign for
+  models named taxi_*.glb, and lowers Tripo's metallic paint so silver
+  cars don't look black.
+scripts/race/race_01_alfarabi.gd — night race on пр. Аль-Фараби:
+  3 laps, 5 taxi rivals (Ерлан, Болат, Серик, Дамир, Ахмед «Шумахер»),
+  7 traffic cars, night sky, wet asphalt, lamps, lit windows, neon
+  signs, radio with the girls' songs, HUD (place, lap, time, speed,
+  nitro bar), track minimap. Car table at the top of the file:
+  PLAYER_CAR, TAXI_BUDGET, TAXI_MINI, TAXI_MIDSIZE, TAXI_COMPACT,
+  CROSSOVER = [path, real length in metres]; RIVAL_CARS maps driver →
+  car; TRAFFIC_CARS list.
+scripts/ui/* — HUD (portrait ring with ult, skewed HP bar, super bar
+  «ТАНЕЦ», Bueno, weapon, minimap with enemies/bosses/items, boss bar
+  "УР. N · TIER БОСС", item toasts, key hints), inventory (tabs
+  Вещи/Крафт), pause, main menu (3D stage with the girls and orbiting
+  Bueno, «ТОМА — ПУТЬ В РЕХАБ», phone with level cards).
+
+
+---------------------------------------------------------------------
+7. WHAT IS DONE (feature list)
+---------------------------------------------------------------------
+
+Core: movement, camera, double jump, grinding, combo combat, weapons +
+  crafting, Bueno + golden Bueno collectibles, inventory, gnome ult,
+  dodge-roll with i-frames and perfect dodge, crouch-stealth, heal by
+  spamming E (spends Bueno), super-ult dance (20% HP), boss HP bars
+  with level and tier (ИЗИ / НОРМ / ОПАСНЫЙ / СМЕРТЕЛЬНЫЙ), minimap
+  (bosses, enemies, items, objective), save/progress, pause, settings,
+  quality presets, 60-FPS performance pass (texture memory ~940 MB →
+  ~140 MB; draw calls kept ~900 in the yard).
+Characters: Tripo models (Тома, Амина, Аружан, Сымбат, пацан, апашка)
+  rigged with Mixamo animations.
+Level 1 «Квартира» with boss Кровать — complete, expanded, lively.
+Level 2 «Двор и подъезд» + garage alley + construction site with boss
+  Апашка — complete, expanded, lively (pastel Almaty look).
+Race 1 «Аль-Фараби» — night race, harder AI, traffic, slipstream,
+  realistic car models (added 2026-12-03, see section 9).
+Main menu redesign, HUD/inventory/ult UI redesign.
+Test location and character lineup scene (for checking models).
+
+
+---------------------------------------------------------------------
+8. ASSET PIPELINES
+---------------------------------------------------------------------
+
+8.1 TRIPO 3D (studio.tripo3d.ai) — characters, cars, big props
+  The owner must log in himself (account almazalihan411, Pro).
+  Steps that worked:
+  a) Image tab (/workspace/generate-image): model "Nano Banana" (free),
+     aspect 4:3 for cars / 3:4 for characters, 2 images. Prompt style:
+     "Photorealistic high-quality 3D game asset of …, front three-quarter
+     view from slightly above, whole object visible, plain light grey
+     studio background, soft even lighting. Completely unbranded: no
+     logos, no badges, no emblems, no license plate, no text."
+     Characters: "Full-body 3D game character concept, semi-realistic
+     stylized look like Fortnite and The Sims, … A-pose …".
+     AI images often add fake badges → use "Edit Image" (free) with
+     "Remove the emblem … keep everything else exactly the same".
+  b) On the chosen image press "Generate 3D" → Model page. Geometry &
+     Texture settings (they are remembered): Ultra Mesh Quality on,
+     Texture on, Texture Quality 2K, Remove Lighting on, PBR on,
+     Polycount 40000 (for cars/props). AI model H3.5. Cost ≈60 credits.
+  c) Characters additionally: Smart Mesh / Retopology ~10k quads (~40),
+     Rig → Auto Rig (Mixamo skeleton, ~20), Animate → preset animations
+     (free) or AI animation (~20). Export GLB, 2K textures, with
+     "stay in place"/in-place animations. Animation names become
+     clip names in Godot (Mixamo style "Idle", "Run", … are mapped to
+     idle / run / …; see rigged_character.gd).
+  d) Export → File Name → GLB → 2K → Export. In Claude's built-in
+     browser the file appeared as a save dialog for the owner; in Chrome
+     it goes to ~/Downloads (tripo_convert_*.glb or the chosen name).
+  e) Put the GLB into the project (assets/characters/<name>.glb,
+     assets/cars/<name>.glb, assets/models/...), run
+     `$GODOT --headless --import`, test, commit.
+  Existing Tripo models (Dec 3): workspace/generate/<id>
+     player coupe  a22bcf8f-e2b6-4de1-b043-778f39fe875d
+     taxi_budget   ab2eb46f-a8e4-4069-a8c1-2bf69143d1d6
+     taxi_mini     31fb9aad-5c40-41bb-a758-e4f690cea511
+     taxi_midsize  e37ea20e-65a5-449b-b270-789d68fac00e
+     taxi_compact  64465e0b-728c-4d23-a156-4a8553d4a7b4
+     crossover     cccbb695-930b-4eab-8e63-ef4d74692e8b
+
+8.2 Blender props (procedural, need Blender's Python module "bpy" —
+    `pip install bpy` for a Python version bpy supports — or run the
+    scripts inside Blender):
+  tools/blender/apartment_props.py (shared helpers: mat, box, cyl,
+  sphere, torus, export with optional JOIN of all meshes),
+  apartment_v2.py, props_v3.py, yard_props.py, props_life.py
+  (blossom/apple trees, lilac, tyre planters, laundry line, coloured
+  balconies, AC unit, satellite dish, cats, pot plants), items.py
+  (weapons/crafting items), people.py, enemies.py.
+  Run e.g. `python3 tools/blender/props_life.py` → writes GLBs into
+  assets/models/<folder>/. Keep polycounts low; JOIN=True merges meshes
+  (fewer draw calls).
+
+8.3 Textures (python3 + Pillow + numpy):
+  tools/textures_v2.py (asphalt, grass, paving, panel facade, concrete,
+  wallpapers, …), tools/textures_life.py (flowers atlas, chalk drawings,
+  mural, notices board, butterfly wing, fluff), tools/textures.py (old).
+  tools/optimize_imports.py forces VRAM compression + mipmaps in the
+  .import files (run it after the first import of new textures).
+  tools/render_icons.gd renders item icons into assets/ui/icons.
+
+8.4 Audio: assets/music/*.ogg. The super-ult song must be
+  assets/music/super_ult.ogg (convert with ffmpeg:
+  `ffmpeg -i song.mp3 -c:a libvorbis -q:a 5 assets/music/super_ult.ogg`).
+  Voice acting planned with ElevenLabs — ask the owner before spending.
+
+
+---------------------------------------------------------------------
+9. CURRENT STATE, KNOWN ISSUES, OPEN QUESTIONS (as of 2026-12-17)
+---------------------------------------------------------------------
+
+- Last commit includes the realistic cars. Six Tripo cars live in
+  assets/cars/. They are generic look-alike classes WITHOUT logos:
+    player.glb       Tiffany-blue sports coupe (Тома)        4.5 m
+    taxi_budget.glb  white budget sedan + taxi sign ("Cobalt" class) 4.5 m
+    taxi_mini.glb    lime-green tiny hatch ("Matiz" class)    3.5 m
+    taxi_midsize.glb white mid-size liftback ("Sonata" class) 4.85 m
+    taxi_compact.glb graphite compact ("Elantra" class)       4.6 m
+    crossover.glb    silver crossover (traffic only)          4.4 m
+  Checked in a daylight line-up render (orientation, scale and paint
+  OK). NOT yet visually checked inside the night race on the Mac →
+  first task. If a car faces backwards, set car.model_yaw = 180.
+- Race balance: with an AI-driven player at top speed the player
+  finishes last in the automated test; a human using nitro, drift and
+  slipstream should win, but this has not been play-tested. Rubber band:
+  clampf(-gap / 35, -3, 2.5) in race_01_alfarabi.gd; rival speeds 30 …
+  34.3 m/s; player max 38.
+- Toma's GLB lacks "roll", "crouch_idle", "crouch_walk", "samba"
+  animations → code falls back to procedural roll/crouch and
+  "dance_01". Needs Tripo work (section 10, task 2).
+- Super-ult song file not provided yet (fallback: track_01 from 0:32).
+- Duplicate copies of the six car GLBs may still sit in the root of
+  ~/Desktop/toma-game (toma_car_player.glb, taxi_*.glb, crossover.glb)
+  — they were the raw downloads; the real ones are in assets/cars/.
+  Safe to delete the root copies (ask the owner first).
+- Visual style design board artifact (Claude, not needed by you):
+  https://claude.ai/artifact/Hz7qeHgjiaq46jDBFBnTqN
+- GDD lighting-by-acts section is outdated (see section 1 overrides).
+
+
+---------------------------------------------------------------------
+10. NEXT TASKS (priority order)
+---------------------------------------------------------------------
+
+1. RACE CHECK + TUNING
+   - Run the race on the Mac; check the new cars (scale, centring,
+     wheel on ground, headlight/taillight glow positions, taxi sign
+     glow, metallic paint at night). Adjust in car.gd
+     (_build_model, _tame_metal, _add_taxi_glow) and the car table in
+     race_01_alfarabi.gd.
+   - Make the race hard but winnable for a human: tune rival speeds,
+     rubber band, blocking behaviour, traffic density. Keep the test
+     passing (the test only requires the race to finish).
+
+2. TRIPO: TOMA ANIMATIONS (owner logs in first)
+   - On Toma's existing rigged model in Tripo add animations:
+     roll/dodge (forward roll), crouch idle, crouch walk, Brazilian
+     samba dance (loop). Export ONE toma.glb containing ALL existing
+     animations + the new ones, 2K, in-place. Name clips so that after
+     stripping "_001" they are: roll, crouch_idle, crouch_walk, samba.
+   - Replace assets/characters/toma.glb, import, check in
+     character_lineup scene and in game (roll on Ctrl, crouch on C,
+     super on X), add "samba"/"crouch_idle"/"crouch_walk" to LOOPING in
+     rigged_character.gd if needed, run tests, commit.
+
+3. SUPER-ULT SONG: when the owner sends «я тебя могну», convert to
+   assets/music/super_ult.ogg; pick a good 20–30 s segment (the code
+   plays it from the start; add a start offset if needed in
+   super_dance.gd).
+
+4. LOCATION 3 «Микрозаймы "Быстро Деньги"» (GDD: parkour through an
+   office, manager enemies with contracts, boss «Коллектор», reward
+   golden chain). Daytime. Create scenes/level_03_loans.tscn +
+   scripts/levels/level_03_loans.gd extending level_base, register the
+   scene path in Game.LEVELS, add a boss script with HP bar/tier/level
+   like boss_bed.gd/boss_apashka.gd, items/Bueno/golden Bueno,
+   minimap map_rect, objective markers, life_kit decoration, tests in
+   tests/test_all.gd.
+
+5. LOCATION 4 «Turan University» with boss Сымбат (Tripo model already
+   in assets/characters/symbat.glb). GDD: procrastination, must attend
+   all classes; classes as mini-games; mini-bosses «вахтёрша» and
+   «препод».
+
+6. Voice acting via ElevenLabs (ASK FIRST — it spends credits).
+7. Cutscenes / story beats (intro, boss intros, shower gag).
+8. Remaining locations 6–14 and race 2 (Кок-Тобе serpentine, night).
+9. Optional: private GitHub repo (ask the owner).
+
+
+---------------------------------------------------------------------
+11. COMMIT HISTORY (oldest → newest, short)
+---------------------------------------------------------------------
+5b66c5e test location: placeholders, movement, rails, gnome, normis
+ceb5d81 project structure, Toma from primitives, combo/weapons,
+        apartment + yard with bosses, race, menu
+56fbad4 collision layers, race fixes, menu, README
+9c9e121 characters from photos, girls' songs on the radio
+4abd58b Аружан darker skin tone (agreed)
+a8aa9eb apartment: 25 Blender furniture models, floor/wall textures
+685b9ff Toma reference photos
+a4aeb49 real 3D girls from Tripo (rigged GLB with animations)
+4530db0 Toma 180 cm, other girls 175 cm
+85c8db1 real-scale apartment and yard, daylight, layered combat anims
+17ba557 jointed NPCs, Bueno model, stick swing trail, hit FX
+aea70c5 Tripo patsans and Apashka with Mixamo animations
+d1b6859 performance: quality presets, compressed textures, culling
+86241a9 combat, bosses, HUD, minimap, inventory, crafting, bigger levels,
+        new menu
+54e4178 livelier locations (pastel facades, flowers, chalk, pigeons,
+        mountains); night race
+6a1b306 / cd9a6e7 (made on the Mac) track .import files, compressed
+        texture imports
+(next)  realistic Tripo cars in the race + this handoff
+
+=====================================================================
+END OF HANDOFF. Full design document: docs/GDD.txt
+=====================================================================

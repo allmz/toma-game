@@ -10,6 +10,8 @@ var is_ai := false
 var is_traffic := false        # мирный поток: медленно, своей полосой, в зачёт не идёт
 var headlights := false
 var model_path := ""           # реальная модель машины (GLB); пусто — простая коробочная
+var model_length := 4.4        # настоящая длина этой машины в метрах (малолитражка ~3.5, седан ~4.8)
+var model_yaw := 0.0           # доп. поворот модели, если в GLB она смотрит не туда (градусы)
 var driver_name := "Тома"
 var body_color := Color(0.506, 0.847, 0.816)   # Тиффани
 var max_speed := 38.0
@@ -65,7 +67,7 @@ func _build_visual() -> void:
 	if headlights:
 		for x in [-0.6, 0.6]:
 			var sl := SpotLight3D.new()
-			sl.position = Vector3(x, 0.7, -2.1)
+			sl.position = Vector3(x, 0.7, -model_length / 2.0 + 0.3)
 			sl.rotation_degrees = Vector3(-6, 0, 0)
 			sl.light_color = Color(1.0, 0.95, 0.85)
 			sl.light_energy = 6.0
@@ -91,22 +93,83 @@ func _build_model(v: Node3D) -> void:
 		var bb := mi.transform * mi.get_aabb()
 		box = bb if first else box.merge(bb)
 		first = false
+	var along_x := box.size.x > box.size.z
 	var long := maxf(box.size.z, box.size.x)
-	var k := 4.4 / maxf(long, 0.01)
+	var k := model_length / maxf(long, 0.01)
 	inst.scale = Vector3.ONE * k
-	if box.size.x > box.size.z:
-		inst.rotation.y = PI / 2
-	else:
-		inst.rotation.y = PI
-	inst.position.y = -box.position.y * k
-	# фары и стопы светятся поверх модели
-	for x in [-0.62, 0.62]:
-		var hl := Util.box(Vector3(0.3, 0.08, 0.04), Color(1, 1, 0.9), Vector3(x, 0.72, -2.2))
+	inst.rotation.y = (PI / 2 if along_x else PI) + deg_to_rad(model_yaw)
+	var c := box.get_center()
+	# центр модели — в начало координат машины, колёса на землю
+	var off := Vector3(-c.x, -box.position.y, -c.z) * k
+	inst.position = off.rotated(Vector3.UP, inst.rotation.y)
+	var width := (box.size.z if along_x else box.size.x) * k
+	var height := box.size.y * k
+	var half := model_length / 2.0
+	_tame_metal(inst)
+	if model_path.get_file().begins_with("taxi_"):
+		_add_taxi_glow(v, inst)
+	# фары и стопы светятся поверх модели (ночью их видно издалека)
+	for sx in [-1.0, 1.0]:
+		var x: float = sx * width * 0.29
+		var hl := Util.box(Vector3(width * 0.12, 0.05, 0.03), Color(1, 1, 0.9), Vector3(x, height * 0.47, -half + 0.16))
 		hl.mesh.material = Util.glow_mat(Color(1, 1, 0.85), 3.0)
 		v.add_child(hl)
-		var tl := Util.box(Vector3(0.36, 0.07, 0.04), Color(1, 0.1, 0.1), Vector3(x, 0.8, 2.2))
+		var tl := Util.box(Vector3(width * 0.14, 0.05, 0.03), Color(1, 0.1, 0.1), Vector3(x, height * 0.55, half - 0.14))
 		tl.mesh.material = Util.glow_mat(Color(1, 0.08, 0.08), 2.5)
 		v.add_child(tl)
+
+
+static var _tamed := {}
+
+func _tame_metal(inst: Node3D) -> void:
+	## Tripo ставит кузову «металл = 1»: без отражений вокруг серебристые машины выглядят чёрными.
+	## Ослабляем металл — краска остаётся с бликом, но цвет читается и ночью.
+	for m in inst.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		for si in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(si) as StandardMaterial3D
+			if mat == null:
+				continue
+			if not _tamed.has(mat):
+				var d := mat.duplicate() as StandardMaterial3D
+				d.metallic = mat.metallic * 0.35
+				d.metallic_specular = 0.6
+				d.roughness = clampf(mat.roughness, 0.25, 1.0)
+				_tamed[mat] = d
+			mi.set_surface_override_material(si, _tamed[mat])
+
+
+func _add_taxi_glow(v: Node3D, inst: Node3D) -> void:
+	## Шашка такси на крыше ночью горит: ищем самую верхнюю точку модели (это и есть шашка).
+	var top := -INF
+	var pts := PackedVector3Array()
+	for m in inst.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		var xf := v.global_transform.affine_inverse() * mi.global_transform if mi.is_inside_tree() else inst.transform * mi.transform
+		for si in mi.mesh.get_surface_count():
+			var verts: PackedVector3Array = mi.mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
+			for i in range(0, verts.size(), 3):
+				var p := xf * verts[i]
+				pts.append(p)
+				top = maxf(top, p.y)
+	var sum := Vector3.ZERO
+	var n := 0
+	for p in pts:
+		if p.y > top - 0.08:
+			sum += p
+			n += 1
+	if n == 0:
+		return
+	var c := sum / n
+	var sign := Util.box(Vector3(0.5, 0.14, 0.22), Color(1, 0.85, 0.2), Vector3(c.x, top - 0.08, c.z))
+	sign.mesh.material = Util.glow_mat(Color(1.0, 0.82, 0.2), 2.2)
+	v.add_child(sign)
+	var l := OmniLight3D.new()
+	l.position = Vector3(c.x, top + 0.2, c.z)
+	l.light_color = Color(1.0, 0.8, 0.3)
+	l.light_energy = 0.8
+	l.omni_range = 3.0
+	v.add_child(l)
 
 
 func _build_box_car(v: Node3D) -> void:

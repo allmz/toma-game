@@ -12,9 +12,18 @@ const UIStyle = preload("res://scripts/ui/ui_style.gd")
 const FancyBar = preload("res://scripts/ui/fancy_bar.gd")
 
 const LAPS := 3
-const PLAYER_CAR := "res://assets/cars/player.glb"
-const RIVAL_CARS := ["res://assets/cars/taxi.glb"]
-const TRAFFIC_CARS := ["res://assets/cars/sedan.glb", "res://assets/cars/hatchback.glb", "res://assets/cars/suv.glb"]
+## Машины (Tripo, без логотипов): у Томы — спорткар цвета Тиффани, у таксистов — то, на чём
+## реально бомбят в Алматы: бюджетный седан, малолитражка, бизнес-седан, компактный седан.
+## [путь, настоящая длина в метрах]
+const PLAYER_CAR := ["res://assets/cars/player.glb", 4.5]
+const TAXI_BUDGET := ["res://assets/cars/taxi_budget.glb", 4.5]     # «Кобальт»-класс
+const TAXI_MINI := ["res://assets/cars/taxi_mini.glb", 3.5]         # «Матиз»-класс
+const TAXI_MIDSIZE := ["res://assets/cars/taxi_midsize.glb", 4.85]  # «Соната»-класс
+const TAXI_COMPACT := ["res://assets/cars/taxi_compact.glb", 4.6]   # «Элантра»-класс
+const CROSSOVER := ["res://assets/cars/crossover.glb", 4.4]
+const RIVAL_CARS := {"Ерлан": TAXI_BUDGET, "Болат": TAXI_MINI, "Серик": TAXI_COMPACT,
+		"Дамир": TAXI_BUDGET, "Ахмед «Шумахер»": TAXI_MIDSIZE}
+const TRAFFIC_CARS := [CROSSOVER, TAXI_COMPACT, TAXI_MINI, CROSSOVER, TAXI_MIDSIZE, TAXI_BUDGET, CROSSOVER]
 const ROAD_W := 14.0
 const LEVEL_ID := "race_alfarabi"
 
@@ -360,10 +369,9 @@ func _spawn_cars() -> void:
 		car.track = track
 		car.track_length = track_len
 		car.headlights = not s.ai
-		if s.ai:
-			car.model_path = RIVAL_CARS[i % RIVAL_CARS.size()]
-		else:
-			car.model_path = PLAYER_CAR
+		var spec: Array = RIVAL_CARS.get(s.name, TAXI_BUDGET) if s.ai else PLAYER_CAR
+		car.model_path = spec[0]
+		car.model_length = spec[1]
 		var col := -3.0 if slot % 2 == 0 else 3.0
 		car.lane = col
 		car.target_lane = col
@@ -388,7 +396,9 @@ func _spawn_traffic() -> void:
 		car.ai_speed = randf_range(13.0, 18.0)
 		car.track = track
 		car.track_length = track_len
-		car.model_path = TRAFFIC_CARS[i % TRAFFIC_CARS.size()]
+		var tspec: Array = TRAFFIC_CARS[i % TRAFFIC_CARS.size()]
+		car.model_path = tspec[0]
+		car.model_length = tspec[1]
 		var off := track_len * (0.12 + float(i) / n * 0.85)
 		var lane := -3.5 if i % 2 == 0 else 3.5
 		car.lane = lane
