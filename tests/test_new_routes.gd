@@ -14,6 +14,8 @@ func _ready() -> void:
 		await _frames(12)
 		_check(id + " player", is_instance_valid(lvl.player))
 		_check(id + " boss", is_instance_valid(lvl._boss) and lvl._boss.hp > 0)
+		if id == "loans":
+			_check("collector rig", is_instance_valid(lvl._boss._rig) and lvl._boss._rig.has_anim("walk") and lvl._boss._rig.has_anim("box_01"))
 		_check(id + " gate", is_instance_valid(lvl._gate))
 		if id == "turan":
 			_check("turan lecture gate", is_instance_valid(lvl._lecture_gate))
