@@ -589,7 +589,7 @@ func _physics_process(delta: float) -> void:
 
 func _rubber_band() -> void:
 	## Резинка: отставшие боты подтягиваются, ушедшие далеко вперёд — чуть сбавляют.
-	## Сильнее, чем раньше, — чтобы гонка шла «бампер в бампер» до финиша.
+	## Бонус ограничен, чтобы нитро Томы давало шанс на обгон.
 	for c in cars:
 		if c.is_ai:
 			var gap: float = c.progress - player_car.progress
@@ -607,7 +607,7 @@ func _rubber_band() -> void:
 			if dt < 22.0 and absf(t.lane - c.lane) < 2.5:
 				want = -t.lane
 		var behind := fposmod(off - p_off, track_len)
-		if behind > 3.0 and behind < 14.0 and c.ai_speed >= 33.0:
+		if behind > 3.0 and behind < 14.0 and c.ai_speed >= 31.5:
 			want = clampf(p_lane, -3.5, 3.5)        # блок
 		c.target_lane = want
 	# слипстрим: за спиной соперника копится нитро

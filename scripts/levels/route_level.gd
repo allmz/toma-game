@@ -1,4 +1,5 @@
 extends "res://scripts/core/level_base.gd"
+const AoeMarker = preload("res://scripts/objects/aoe_marker.gd")
 ## Игровые маршруты для локаций 3–4 и 6–14. Каждый вариант имеет собственную
 ## геометрию, цвет, препятствия и арену. Сюжетные сцены добавляются позже.
 
@@ -25,6 +26,7 @@ var _lecture_index := 0
 var _lecture_time := 0.0
 var _lecture_gate: StaticBody3D
 const LECTURE_Z := [10.0, 29.0, 48.0]
+var _call_cooldown := 2.5
 
 
 func _ready() -> void:
@@ -82,6 +84,17 @@ func build() -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if route_id == "loans" and _boss_started and is_instance_valid(_boss) and is_instance_valid(player):
+		_call_cooldown -= delta
+		if _call_cooldown <= 0.0 and _boss.global_position.distance_to(player.global_position) < 22.0:
+			_call_cooldown = 4.8
+			var ring := AoeMarker.new()
+			ring.position = Vector3(player.global_position.x, 0.0, player.global_position.z)
+			ring.radius = 2.3
+			ring.delay = 1.25
+			ring.damage = 12.0
+			ring.color = Color(1.0, 0.78, 0.18)
+			add_child(ring)
 	if route_id != "turan" or _lecture_index >= LECTURE_Z.size() or not is_instance_valid(player):
 		return
 	var goal := Vector2(0.0, LECTURE_Z[_lecture_index])

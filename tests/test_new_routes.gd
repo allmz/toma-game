@@ -16,6 +16,11 @@ func _ready() -> void:
 		_check(id + " boss", is_instance_valid(lvl._boss) and lvl._boss.hp > 0)
 		if id == "loans":
 			_check("collector rig", is_instance_valid(lvl._boss._rig) and lvl._boss._rig.has_anim("walk") and lvl._boss._rig.has_anim("box_01"))
+			lvl.player.global_position = Vector3(0, 0.9, 64)
+			lvl._start_boss(lvl.player)
+			lvl._call_cooldown = 0.01
+			await _frames(3)
+			_check("collector call attack", lvl._call_cooldown > 4.0)
 		_check(id + " gate", is_instance_valid(lvl._gate))
 		if id == "turan":
 			_check("turan lecture gate", is_instance_valid(lvl._lecture_gate))
