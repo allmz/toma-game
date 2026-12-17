@@ -16,10 +16,11 @@ const MODELS := {
 	"symbat": "res://assets/characters/symbat.glb",
 	"patsan": "res://assets/characters/patsan.glb",
 	"apashka": "res://assets/characters/apashka.glb",
+	"collector": "res://assets/characters/collector.glb",
 }
 
 ## Рост в метрах. Тома — самая высокая.
-const HEIGHTS := {"toma": 1.80, "amina": 1.75, "aruzhan": 1.75, "symbat": 1.75, "patsan": 1.78, "apashka": 1.58}
+const HEIGHTS := {"toma": 1.80, "amina": 1.75, "aruzhan": 1.75, "symbat": 1.75, "patsan": 1.78, "apashka": 1.58, "collector": 1.85}
 
 ## Анимации, которые крутятся по кругу.
 const LOOPING := ["idle", "walk", "run", "standing_relax", "swagger", "fold_arms", "dribble",

@@ -5,22 +5,22 @@ extends Node
 const SAVE_PATH := "user://save.json"
 const MENU_SCENE := "res://scenes/menu.tscn"
 
-## Все 14 локаций из GDD. scene = "" — уровень ещё не сделан.
+## Все 14 локаций из GDD. Обычные уровни освещены днём, гонки идут ночью.
 const LEVELS := [
-	{"id": "apartment", "num": 1, "title": "Квартира", "act": "Вечер", "scene": "res://scenes/level_01_apartment.tscn"},
-	{"id": "yard", "num": 2, "title": "Двор и подъезд", "act": "Вечер", "scene": "res://scenes/level_02_yard.tscn"},
-	{"id": "loans", "num": 3, "title": "Микрозаймы «Быстро Деньги»", "act": "Вечер", "scene": ""},
-	{"id": "turan", "num": 4, "title": "Turan University", "act": "Вечер", "scene": ""},
-	{"id": "race_alfarabi", "num": 5, "title": "Гонка: Аль-Фараби", "act": "Вечер", "scene": "res://scenes/race_01_alfarabi.tscn"},
-	{"id": "mall", "num": 6, "title": "ТРЦ", "act": "Ночь", "scene": ""},
-	{"id": "pc_club", "num": 7, "title": "Компьютерный клуб", "act": "Ночь", "scene": ""},
-	{"id": "basketball", "num": 8, "title": "Баскетбольная площадка", "act": "Ночь", "scene": ""},
-	{"id": "casino", "num": 9, "title": "Подпольное казино", "act": "Ночь", "scene": ""},
-	{"id": "race_koktobe", "num": 10, "title": "Гонка: серпантин Кок-Тобе", "act": "Рассвет", "scene": ""},
-	{"id": "karaoke", "num": 11, "title": "Караоке-бар", "act": "Рассвет", "scene": ""},
-	{"id": "concert", "num": 12, "title": "Концерт Мэдкида", "act": "Рассвет", "scene": ""},
-	{"id": "medeu", "num": 13, "title": "Дорога в горы и рехаб", "act": "Рассвет", "scene": ""},
-	{"id": "heaven", "num": 14, "title": "Небеса (сон)", "act": "Эпилог", "scene": ""},
+	{"id": "apartment", "num": 1, "title": "Квартира", "act": "День", "scene": "res://scenes/level_01_apartment.tscn"},
+	{"id": "yard", "num": 2, "title": "Двор и подъезд", "act": "День", "scene": "res://scenes/level_02_yard.tscn"},
+	{"id": "loans", "num": 3, "title": "Микрозаймы «Быстро Деньги»", "act": "День", "scene": "res://scenes/level_03_loans.tscn"},
+	{"id": "turan", "num": 4, "title": "Turan University", "act": "День", "scene": "res://scenes/level_04_turan.tscn"},
+	{"id": "race_alfarabi", "num": 5, "title": "Гонка: Аль-Фараби", "act": "Ночь", "scene": "res://scenes/race_01_alfarabi.tscn"},
+	{"id": "mall", "num": 6, "title": "ТРЦ", "act": "День", "scene": "res://scenes/level_06_mall.tscn"},
+	{"id": "pc_club", "num": 7, "title": "Компьютерный клуб", "act": "День", "scene": "res://scenes/level_07_pc_club.tscn"},
+	{"id": "basketball", "num": 8, "title": "Баскетбольная площадка", "act": "День", "scene": "res://scenes/level_08_basketball.tscn"},
+	{"id": "casino", "num": 9, "title": "Подпольное казино", "act": "День", "scene": "res://scenes/level_09_casino.tscn"},
+	{"id": "race_koktobe", "num": 10, "title": "Гонка: серпантин Кок-Тобе", "act": "Рассвет", "scene": "res://scenes/race_02_koktobe.tscn"},
+	{"id": "karaoke", "num": 11, "title": "Караоке-бар", "act": "День", "scene": "res://scenes/level_11_karaoke.tscn"},
+	{"id": "concert", "num": 12, "title": "Концерт Мэдкида", "act": "День", "scene": "res://scenes/level_12_concert.tscn"},
+	{"id": "medeu", "num": 13, "title": "Дорога в горы и рехаб", "act": "День", "scene": "res://scenes/level_13_medeu.tscn"},
+	{"id": "heaven", "num": 14, "title": "Небеса (сон)", "act": "День", "scene": "res://scenes/level_14_heaven.tscn"},
 ]
 
 ## Пока идёт разработка — все готовые уровни открыты.

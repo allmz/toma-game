@@ -25,7 +25,7 @@ const RIVAL_CARS := {"Ерлан": TAXI_BUDGET, "Болат": TAXI_MINI, "Сер
 		"Дамир": TAXI_BUDGET, "Ахмед «Шумахер»": TAXI_MIDSIZE}
 const TRAFFIC_CARS := [CROSSOVER, TAXI_COMPACT, TAXI_MINI, CROSSOVER, TAXI_MIDSIZE, TAXI_BUDGET, CROSSOVER]
 const ROAD_W := 14.0
-const LEVEL_ID := "race_alfarabi"
+var race_id := "race_alfarabi"
 
 var track: Curve3D
 var track_len := 1.0
@@ -54,7 +54,7 @@ var _slip_lbl: Label
 
 
 func _ready() -> void:
-	Game.current_level = LEVEL_ID
+	Game.current_level = race_id
 	_env()
 	_build_track()
 	_build_scenery()
@@ -346,11 +346,11 @@ func _build_scenery() -> void:
 func _spawn_cars() -> void:
 	var specs := [
 		{"name": "Тома", "ai": false, "color": Color(0.506, 0.847, 0.816), "speed": 0.0},
-		{"name": "Ерлан", "ai": true, "color": Color(1.0, 0.85, 0.1), "speed": 30.0},
-		{"name": "Болат", "ai": true, "color": Color(1.0, 0.9, 0.3), "speed": 31.2},
-		{"name": "Серик", "ai": true, "color": Color(0.95, 0.75, 0.15), "speed": 32.2},
-		{"name": "Дамир", "ai": true, "color": Color(1.0, 0.8, 0.2), "speed": 33.0},
-		{"name": "Ахмед «Шумахер»", "ai": true, "color": Color(1.0, 0.65, 0.1), "speed": 34.3},
+		{"name": "Ерлан", "ai": true, "color": Color(1.0, 0.85, 0.1), "speed": 28.5},
+		{"name": "Болат", "ai": true, "color": Color(1.0, 0.9, 0.3), "speed": 29.7},
+		{"name": "Серик", "ai": true, "color": Color(0.95, 0.75, 0.15), "speed": 30.7},
+		{"name": "Дамир", "ai": true, "color": Color(1.0, 0.8, 0.2), "speed": 31.5},
+		{"name": "Ахмед «Шумахер»", "ai": true, "color": Color(1.0, 0.65, 0.1), "speed": 32.8},
 	]
 	var p0 := track.sample_baked(0.0)
 	var t := track.sample_baked(2.0) - p0
@@ -385,7 +385,7 @@ func _spawn_cars() -> void:
 
 func _spawn_traffic() -> void:
 	## Мирный поток: медленные машины по своей полосе, их надо объезжать.
-	var n := 7
+	var n := 5
 	var colors := [Color(0.7, 0.7, 0.75), Color(0.3, 0.35, 0.5), Color(0.6, 0.2, 0.2), Color(0.9, 0.9, 0.85), Color(0.2, 0.2, 0.22)]
 	for i in n:
 		var car := Car.new()
@@ -593,7 +593,7 @@ func _rubber_band() -> void:
 	for c in cars:
 		if c.is_ai:
 			var gap: float = c.progress - player_car.progress
-			c.ai_bonus = clampf(-gap / 35.0, -3.0, 2.5)
+			c.ai_bonus = clampf(-gap / 35.0, -3.0, 1.5)
 	# перестроения ботов: объехать поток, а если Тома сзади вплотную — закрыть ей полосу
 	var p_off := track.get_closest_offset(player_car.global_position)
 	var p_lane := _lane_of(player_car, p_off)
@@ -665,8 +665,8 @@ func _on_player_finished() -> void:
 		_lbl_big.text = "ПОБЕДА!"
 		_lbl_msg.text = "Таксисты в шоке. +20 Bueno"
 		Game.add_bueno(20)
-		Game.add_golden("%s:0" % LEVEL_ID)
-		Game.complete_level(LEVEL_ID)
+		Game.add_golden("%s:0" % race_id)
+		Game.complete_level(race_id)
 		await get_tree().create_timer(4.0).timeout
 		Game.set_meta("open_map", true)
 		Game.go_to_menu()

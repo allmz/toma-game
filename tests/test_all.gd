@@ -25,6 +25,8 @@ func load_level(path: String) -> void:
 	await frames(30)
 
 func _ready() -> void:
+	var had_save := FileAccess.file_exists(Game.SAVE_PATH)
+	var saved_bytes := FileAccess.get_file_as_bytes(Game.SAVE_PATH) if had_save else PackedByteArray()
 	Game.reset_progress()
 	var which := OS.get_cmdline_user_args()
 	if which.is_empty() or "apartment" in which: await test_apartment()
@@ -33,6 +35,12 @@ func _ready() -> void:
 	if which.is_empty() or "combat" in which: await test_combat()
 	if which.is_empty() or "menu" in which: await test_menu()
 	print("FAILS=", fails)
+	if had_save:
+		var save_file := FileAccess.open(Game.SAVE_PATH, FileAccess.WRITE)
+		if save_file:
+			save_file.store_buffer(saved_bytes)
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.SAVE_PATH))
 	get_tree().quit(fails)
 
 func test_apartment() -> void:
@@ -241,4 +249,4 @@ func test_menu() -> void:
 	var enabled := 0
 	for b in lvl._list.get_children():
 		if b is Button and not b.disabled: enabled += 1
-	check("phone shows playable levels", enabled == 3, enabled)
+	check("phone shows playable levels", enabled == Game.LEVELS.size(), enabled)

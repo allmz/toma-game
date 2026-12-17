@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## Гнома не видит — возвращается домой.
 
 signal defeated
+signal hp_changed(hp: float)
 
 const Util = preload("res://scripts/core/util.gd")
 const Collectible = preload("res://scripts/objects/collectible.gd")
@@ -27,6 +28,7 @@ var damage := 10.0
 var drop_bueno := 3
 var size := 1.0               # 0.4 — таракан, 1 — человек
 var model := ""               # people/<model>.glb; пусто — по цвету
+var rig_id := "patsan"         # можно назначить существующего персонажа конкретному врагу
 var _puppet: Node3D
 var _rig: Node3D             # Tripo-модель (RiggedCharacter), если есть
 var _squat := true
@@ -78,8 +80,8 @@ func _ready() -> void:
 
 
 func _build_puppet(height: float) -> bool:
-	if ResourceLoader.exists("res://assets/characters/patsan.glb"):
-		_rig = RiggedCharacter.new("patsan")
+	if ResourceLoader.exists("res://assets/characters/%s.glb" % rig_id):
+		_rig = RiggedCharacter.new(rig_id)
 		_rig.target_height = randf_range(1.72, 1.84)
 		_rig.feet_y = -height / 2.0
 		_rig.idle_name = "squat"
@@ -237,6 +239,7 @@ func take_hit(dir: Vector3, dmg := 1.0) -> void:
 	if hp <= 0:
 		return
 	hp -= dmg
+	hp_changed.emit(maxf(hp, 0.0))
 	_hp_bar.set_value(hp / max_hp)
 	_stun = maxf(0.5, _frozen)
 	_flash = 0.15
