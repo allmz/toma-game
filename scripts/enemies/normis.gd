@@ -30,7 +30,6 @@ var size := 1.0               # 0.4 — таракан, 1 — человек
 var model := ""               # people/<model>.glb; пусто — по цвету
 var rig_id := "patsan"         # можно назначить существующего персонажа конкретному врагу
 var visual_scene: PackedScene
-var accessory_scene: PackedScene
 var damage_filter: Callable
 var return_on_fall := false
 var _puppet: Node3D
@@ -71,11 +70,6 @@ func _ready() -> void:
 		_build_roach(cap.height)
 		return
 	_body.scale = Vector3.ONE * size
-	if accessory_scene:
-		var accessory := accessory_scene.instantiate() as Node3D
-		accessory.position = Vector3(0, 0.02, 0.24)
-		accessory.rotation.y = PI
-		_body.add_child(accessory)
 	if visual_scene:
 		var visual := visual_scene.instantiate() as Node3D
 		visual.position.y = -0.85

@@ -53,7 +53,7 @@ func _run_case(id: String, path: String) -> void:
 	_draw_calls.sort()
 	if not _samples.is_empty():
 		var fps: float = 1000.0 / (_samples.reduce(func(acc, ms): return acc + ms, 0.0) / _samples.size())
-		print("PERF %s q%d fps=%.1f p95ms=%.2f low1pctFps=%.1f maxDraws=%d frames=%d" % [id, Game.quality, fps, _samples[int(floor((_samples.size()-1)*0.95))], 1000.0/_samples[int(floor((_samples.size()-1)*0.99))], _draw_calls[-1], _samples.size()])
+		print("PERF %s q%d fps=%.1f p95ms=%.2f low1pctFps=%.1f maxDraws=%d frames=%d maxMs=%.1f" % [id, Game.quality, fps, _samples[int(floor((_samples.size()-1)*0.95))], 1000.0/_samples[int(floor((_samples.size()-1)*0.99))], _draw_calls[-1], _samples.size(), _samples[-1]])
 	_race = null
 	for action in ["move_forward", "move_back", "move_left", "move_right", "sprint", "reset"]:
 		Input.action_release(action)

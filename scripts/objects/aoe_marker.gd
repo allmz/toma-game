@@ -18,7 +18,7 @@ void fragment() {
 	float fill = step(r, progress) * 0.35;
 	float stripes = step(0.5, fract((p.x + p.y) * 4.0 - TIME * 2.0)) * 0.12;
 	ALBEDO = mix(color.rgb, vec3(1.0), flash);
-	ALPHA = clamp(rim * 0.95 + fill + stripes * (1.0 - progress) + flash, 0.0, 1.0);
+	ALPHA = clamp(rim * 0.95 + fill + stripes * (1.0 - progress) + flash, 0.0, 1.0) * color.a;
 }
 """
 static var _shader: Shader
@@ -27,6 +27,7 @@ var radius := 2.5
 var delay := 1.0
 var damage := 20.0
 var color := Color(1.0, 0.25, 0.2)
+var warmup_only := false
 var knock_from := Vector3.ZERO     # откуда отбрасывает (по умолчанию — от центра)
 var _t := 0.0
 var _mat: ShaderMaterial
@@ -48,6 +49,11 @@ func _ready() -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position.y = 0.04
 	add_child(mi)
+	if warmup_only:
+		set_process(false)
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		queue_free()
 
 
 func _process(delta: float) -> void:

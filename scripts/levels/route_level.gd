@@ -3,6 +3,8 @@ const AoeMarker = preload("res://scripts/objects/aoe_marker.gd")
 const RouteDressing = preload("res://scripts/levels/route_dressing.gd")
 const HEADSET = preload("res://assets/models/scenery/monitor_headset.glb")
 const APRON = preload("res://assets/models/scenery/bartender_apron.glb")
+const WINGS = preload("res://assets/models/routes/angel_wings.glb")
+const HALO = preload("res://assets/models/routes/angel_halo.glb")
 ## Игровые маршруты для локаций 3–4 и 6–14. Каждый вариант имеет собственную
 ## геометрию, цвет, препятствия и арену. Сюжетные сцены добавляются позже.
 
@@ -35,7 +37,7 @@ const FLOOR_TEXTURE := {
 	"office": "linoleum", "campus": "parquet", "mall": "metro_tiles",
 	"pc": "carpet", "court": "rubber", "casino": "carpet",
 	"karaoke": "wood_dark", "concert": "concrete", "mountain": "concrete",
-	"heaven": "paving",
+	"heaven": "paint_white",
 }
 const CROSSINGS := {
 	"loans": [-5.2, 4.3, -4.8], "turan": [4.7, -4.7, 0.0],
@@ -67,6 +69,7 @@ var _boss_cleared := false
 var _heaven_phase := 0
 var _ball: Node3D
 var _smoke_hazards: Array[Vector4] = []
+var _smoke_motion: ParticleProcessMaterial
 var _lecture_checked := false
 var _casino_claimed := false
 var _rendered_prop := {}
@@ -85,6 +88,8 @@ func after_spawn() -> void:
 	player._body.rotation.y = spawn_yaw
 	if route_id == "heaven":
 		player.gnome_attack = _gnome_strike
+	elif route_id == "medeu" and DisplayServer.get_name() != "headless":
+		_spawn_smoke(spawn_position + Vector3(0, -0.8, 2.5), true)
 
 
 func build() -> void:
@@ -337,7 +342,6 @@ func _build_boss(accent: Color) -> void:
 		_boss.visual_scene = preload("res://assets/models/routes/vaka.glb")
 	elif route_id == "heaven":
 		_boss.damage_filter = _heaven_damage
-		_boss.accessory_scene = load("res://assets/models/routes/angel_wings.glb")
 	var health := {"loans": 18.0, "turan": 22.0, "medeu": 30.0, "heaven": 36.0}
 	_boss.hp = health.get(route_id, 24.0)
 	_boss.max_hp = _boss.hp
@@ -351,6 +355,8 @@ func _build_boss(accent: Color) -> void:
 		_boss.add_rig_prop(HEADSET, "mixamorig_Head", Vector3(0, 0.07, 0.0))
 	elif route_id == "karaoke":
 		_boss.add_rig_prop(APRON, "mixamorig_Spine1", Vector3(0, -0.06, -0.035))
+	elif route_id == "heaven":
+		_dress_angel(_boss)
 	_boss.defeated.connect(_boss_defeated)
 	_boss.hp_changed.connect(hud.set_boss_hp)
 
@@ -447,29 +453,31 @@ func _update_ball_return() -> void:
 				_boss.take_hit(Vector3.ZERO, 5.0))
 
 
-func _spawn_smoke(pos: Vector3) -> void:
+func _spawn_smoke(pos: Vector3, warmup_only := false) -> void:
 	if _boss_cleared:
 		return
-	_smoke_hazards.append(Vector4(pos.x, pos.y, pos.z, 2.2))
+	if not warmup_only:
+		_smoke_hazards.append(Vector4(pos.x, pos.y, pos.z, 2.2))
 	var smoke := GPUParticles3D.new()
 	smoke.position = pos + Vector3.UP * 0.4
 	smoke.amount = 34
 	smoke.lifetime = 1.8
 	smoke.one_shot = true
 	smoke.emitting = false
-	var motion := ParticleProcessMaterial.new()
-	motion.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	motion.emission_sphere_radius = 2.0
-	motion.direction = Vector3.UP
-	motion.spread = 45
-	motion.initial_velocity_min = 0.2
-	motion.initial_velocity_max = 1.5
-	motion.gravity = Vector3.ZERO
-	smoke.process_material = motion
+	if not _smoke_motion:
+		_smoke_motion = ParticleProcessMaterial.new()
+		_smoke_motion.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		_smoke_motion.emission_sphere_radius = 2.0
+		_smoke_motion.direction = Vector3.UP
+		_smoke_motion.spread = 45
+		_smoke_motion.initial_velocity_min = 0.2
+		_smoke_motion.initial_velocity_max = 1.5
+		_smoke_motion.gravity = Vector3.ZERO
+	smoke.process_material = _smoke_motion
 	var vapor := SphereMesh.new()
 	vapor.radius = 0.45
 	vapor.height = 0.9
-	var vapor_mat := Util.make_mat(Color(0.57, 0.63, 0.66, 0.21), false)
+	var vapor_mat := Util.make_mat(Color(0.57, 0.63, 0.66, 0.0 if warmup_only else 0.21), false)
 	vapor_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	vapor.material = vapor_mat
 	smoke.draw_pass_1 = vapor
@@ -500,11 +508,16 @@ func _spawn_guards() -> void:
 		guard.position = Vector3(x, 1.0, 71.5)
 		guard.label_text = "Ангел"
 		guard.base_color = _cfg.color
-		guard.accessory_scene = load("res://assets/models/routes/angel_wings.glb")
 		guard.chase_radius = 16.0
 		guard.hp = 4.0
 		guard.max_hp = 4.0
 		add_child(guard)
+		_dress_angel(guard)
+
+
+func _dress_angel(angel: CharacterBody3D) -> void:
+	angel.add_rig_prop(WINGS, "mixamorig_Spine2", Vector3(0, -0.33, 0.08))
+	angel.add_rig_prop(HALO, "mixamorig_Head", Vector3(0, 0.23, 0.0))
 
 
 func _heaven_damage(damage: float) -> float:

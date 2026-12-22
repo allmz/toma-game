@@ -11,6 +11,7 @@ const TriggerZone = preload("res://scripts/objects/trigger_zone.gd")
 const HudScript = preload("res://scripts/ui/hud.gd")
 const PauseScript = preload("res://scripts/ui/pause_menu.gd")
 const ItemPickupScript = preload("res://scripts/objects/item_pickup.gd")
+const AttackWarning = preload("res://scripts/objects/aoe_marker.gd")
 
 var level_id := "test"
 var level_title := "Тестовая локация"
@@ -41,6 +42,7 @@ func _ready() -> void:
 	_flush_instances()
 	_optimize_meshes()
 	_spawn_player()
+	_warmup_attack_warning()
 	hud.player = player
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	hud.show_big(level_title, 2.0)
@@ -63,6 +65,20 @@ func _spawn_player() -> void:
 	add_child(player)
 	player.cam_yaw = spawn_yaw
 	player.message.connect(hud.show_message)
+
+
+func _warmup_attack_warning() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	# Draw the transparent warning during the title card so its first visible use
+	# in combat can reuse the same shader pipeline.
+	var marker := AttackWarning.new()
+	marker.warmup_only = true
+	marker.color = Color(1, 1, 1, 0)
+	marker.radius = 0.25
+	var ahead := Basis(Vector3.UP, spawn_yaw) * Vector3.FORWARD
+	marker.position = spawn_position + ahead * 1.8 - Vector3.UP * 0.75
+	add_child(marker)
 
 
 func complete_level(text := "УРОВЕНЬ ПРОЙДЕН!") -> void:

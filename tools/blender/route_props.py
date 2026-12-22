@@ -133,7 +133,10 @@ def angel_wings():
             feather.rotation_euler.y = side * (.35 + i * .075)
         wing_base = sphere(.29, (side * .32, .16, .38), gold, (.77, .35, .46))
         wing_base.rotation_euler.y = side * .45
-    torus(.22, .025, (0, 0, 1.12), gold)
+
+
+def angel_halo():
+    torus(.19, .022, (0, 0, 0), paint("halo gold", "f8cb68", .45))
 
 
 def pointer():
@@ -158,13 +161,18 @@ def microphone():
     torus(.053, .007, (0, 0, .26), handle)
 
 
-for build in (office, lecture, mall, pc, court, slot, bar, speaker, vaka, cloud, angel_wings):
+selected = set(sys.argv[sys.argv.index("--") + 1:]) if "--" in sys.argv else set()
+for build in (office, lecture, mall, pc, court, slot, bar, speaker, vaka, cloud, angel_wings, angel_halo):
+    if selected and build.__name__ not in selected:
+        continue
     prop.reset()
     build()
     prop.export(build.__name__)
 
 prop.OUT = str(model_dir / "items")
 for build in (pointer, nunchaku, microphone):
+    if selected and build.__name__ not in selected:
+        continue
     prop.reset()
     build()
     prop.export(build.__name__)
