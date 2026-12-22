@@ -61,6 +61,7 @@ func test_apartment() -> void:
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if e.global_position.x > 3.5 and e.global_position.z < 3.0:
 			e.take_hit(Vector3.ZERO, 99.0)
+	check("apartment stays sealed between ambush waves", is_instance_valid(lvl._wave_barrier) and not lvl._wave_barrier.is_queued_for_deletion())
 	await frames(400)
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if e.global_position.x > 3.5 and e.global_position.z < 3.0:

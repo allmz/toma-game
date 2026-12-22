@@ -52,6 +52,8 @@ var _time_lbl: Label
 var _map: Control
 var traffic: Array = []
 var _slip_lbl: Label
+var _race_environment: Environment
+var _moon: DirectionalLight3D
 
 
 func _ready() -> void:
@@ -123,6 +125,7 @@ void sky() {
 	env.ssao_enabled = Game.quality >= 1
 	var we := WorldEnvironment.new()
 	we.environment = env
+	_race_environment = env
 	add_child(we)
 	var moon := DirectionalLight3D.new()
 	moon.rotation_degrees = Vector3(-35, 160, 0)
@@ -131,6 +134,17 @@ void sky() {
 	moon.shadow_enabled = true
 	moon.directional_shadow_max_distance = 40.0
 	add_child(moon)
+	_moon = moon
+	apply_quality()
+
+
+func apply_quality() -> void:
+	if not _race_environment or not _moon:
+		return
+	_race_environment.ssao_enabled = Game.quality >= 1
+	_race_environment.glow_enabled = Game.quality >= 1
+	_moon.shadow_enabled = Game.quality >= 1
+	_moon.directional_shadow_max_distance = 55.0 if Game.quality >= 2 else 40.0
 
 
 # ---------------------------------------------------------------- трасса
@@ -170,56 +184,49 @@ func _build_track() -> void:
 	road_mat.metallic = 0.15
 	var wall_mat := Util.make_mat(Color(0.85, 0.85, 0.88))
 	var wall_mat2 := Util.glow_mat(Color(1.0, 0.25, 0.35), 0.6)
+	_build_road_surface(road_mat)
+	var barriers := StaticBody3D.new()
+	barriers.name = "Guardrails"
+	add_child(barriers)
+	var barrier_xforms: Array[Transform3D] = []
+	var reflectors: Array[Transform3D] = []
+	var stripes: Array[Transform3D] = []
+	var stripe_mat := Util.make_mat(Color(0.91, 0.93, 0.96), false)
 	var step := 4.0
 	var d := 0.0
 	var i := 0
 	while d < track_len:
 		var a := track.sample_baked(d)
-		var b := track.sample_baked(fposmod(d + step, track_len))
+		var b := track.sample_baked(minf(d + step, track_len))
 		var mid := (a + b) * 0.5
 		var dir := (b - a).normalized()
 		var yaw := atan2(-dir.x, -dir.z)
-		var seg_len := a.distance_to(b) + 1.2
-		# асфальт
-		var road := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(ROAD_W, 0.2, seg_len)
-		bm.material = road_mat
-		road.mesh = bm
-		road.position = mid + Vector3(0, -0.2, 0)
-		road.rotation.y = yaw
-		add_child(road)
-		# отбойники
+		var basis := Basis(Vector3.UP, yaw)
+		var seg_len := a.distance_to(b) + 0.52
 		for side in [-1.0, 1.0]:
-			var wb := StaticBody3D.new()
-			wb.position = mid + Vector3(-dir.z, 0, dir.x) * side * (ROAD_W / 2 + 0.4) + Vector3(0, 0.6, 0)
-			wb.rotation.y = yaw
-			var wm := MeshInstance3D.new()
-			var wbm := BoxMesh.new()
-			wbm.size = Vector3(0.6, 1.2, seg_len)
-			wbm.material = wall_mat if i % 2 == 0 else wall_mat2
-			wm.mesh = wbm
-			wb.add_child(wm)
-			var cs := CollisionShape3D.new()
-			var sh := BoxShape3D.new()
-			sh.size = Vector3(0.6, 1.2, seg_len)
-			cs.shape = sh
-			wb.add_child(cs)
-			add_child(wb)
-		# разметка
+			var at: Vector3 = mid + Vector3(-dir.z, 0, dir.x) * side * (ROAD_W * 0.5 + 0.40) + Vector3(0, 0.6, 0)
+			var size := Vector3(0.6, 1.2, seg_len)
+			var xf := Transform3D(basis.scaled_local(size), at)
+			(barrier_xforms if i % 2 == 0 else reflectors).append(xf)
+			var collision := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = size
+			collision.shape = box
+			collision.transform = Transform3D(basis, at)
+			barriers.add_child(collision)
 		if i % 2 == 0:
-			var line := Util.box(Vector3(0.3, 0.02, 2.0), Color(1, 1, 1))
-			line.position = mid + Vector3(0, -0.09, 0)
-			line.rotation.y = yaw
-			add_child(line)
+			stripes.append(Transform3D(basis.scaled_local(Vector3(0.30, 0.014, 2.0)), Vector3(mid.x, -0.045, mid.z)))
 		d += step
 		i += 1
+	_add_box_batch(wall_mat, barrier_xforms)
+	_add_box_batch(wall_mat2, reflectors)
+	_add_box_batch(stripe_mat, stripes)
 
 	# старт/финиш — «шахматка»
 	var p0 := track.sample_baked(0.0)
 	for k in 14:
 		var sq := Util.box(Vector3(1.0, 0.03, 1.0), Color(1, 1, 1) if k % 2 == 0 else Color(0, 0, 0))
-		sq.position = p0 + Vector3(-ROAD_W / 2 + 0.5 + k, -0.08, 0)
+		sq.position = p0 + Vector3(-ROAD_W / 2 + 0.5 + k, -0.038, 0)
 		add_child(sq)
 	var arch_l := Util.box(Vector3(0.6, 7, 0.6), Color(0.15, 0.15, 0.15), p0 + Vector3(-ROAD_W / 2 - 1.2, 3.5, 0))
 	var arch_r := Util.box(Vector3(0.6, 7, 0.6), Color(0.15, 0.15, 0.15), p0 + Vector3(ROAD_W / 2 + 1.2, 3.5, 0))
@@ -228,6 +235,47 @@ func _build_track() -> void:
 	add_child(arch_r)
 	add_child(arch_t)
 	add_child(Util.label3d("СТАРТ / ФИНИШ", p0 + Vector3(0, 8.4, 0), 120))
+
+
+func _build_road_surface(material: Material) -> void:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_material(material)
+	var sections := ceili(track_len / 2.0)
+	for i in sections + 1:
+		var offset := float(i) * track_len / sections
+		var p := track.sample_baked(offset)
+		var prev := track.sample_baked(fposmod(offset - 0.5, track_len))
+		var next := track.sample_baked(fposmod(offset + 0.5, track_len))
+		var tangent := (next - prev).normalized()
+		var side := Vector3(-tangent.z, 0, tangent.x)
+		for direction in [-1.0, 1.0]:
+			surface.set_normal(Vector3.UP)
+			surface.set_uv(Vector2((direction + 1.0) * 0.5, offset * 0.2))
+			surface.add_vertex(p + side * direction * (ROAD_W * 0.5 + 0.25) + Vector3.DOWN * 0.065)
+	for i in sections:
+		var left := i * 2
+		for index in [left, left + 2, left + 1, left + 1, left + 2, left + 3]:
+			surface.add_index(index)
+	var road := MeshInstance3D.new()
+	road.mesh = surface.commit()
+	road.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(road)
+
+
+func _add_box_batch(material: Material, placements: Array[Transform3D]) -> void:
+	var mesh := BoxMesh.new()
+	mesh.material = material
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = mesh
+	multi.instance_count = placements.size()
+	for i in placements.size():
+		multi.set_instance_transform(i, placements[i])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = multi
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
 
 
 func _static_box(pos: Vector3, size: Vector3, color: Color) -> void:

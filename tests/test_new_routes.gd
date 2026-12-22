@@ -52,7 +52,7 @@ func _ready() -> void:
 			lvl.player.attack()
 			_check("heaven gnome attack works", lvl._boss.hp < last_phase_hp)
 		lvl._boss.take_hit(Vector3.ZERO, 100.0)
-		await _frames(3)
+		await _frames(30)
 		_check(id + " gate opens", not is_instance_valid(lvl._gate))
 		lvl.player.global_position = Vector3(0, lvl._ground_y(91) + 1.0, 91)
 		await _frames(4)

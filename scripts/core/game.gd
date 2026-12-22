@@ -17,7 +17,7 @@ const LEVELS := [
 	{"id": "pc_club", "num": 7, "title": "Компьютерный клуб", "act": "День", "scene": "res://scenes/level_07_pc_club.tscn"},
 	{"id": "basketball", "num": 8, "title": "Баскетбольная площадка", "act": "День", "scene": "res://scenes/level_08_basketball.tscn"},
 	{"id": "casino", "num": 9, "title": "Подпольное казино", "act": "День", "scene": "res://scenes/level_09_casino.tscn"},
-	{"id": "race_koktobe", "num": 10, "title": "Гонка: серпантин Кок-Тобе", "act": "Рассвет", "scene": "res://scenes/race_02_koktobe.tscn"},
+	{"id": "race_koktobe", "num": 10, "title": "Гонка: серпантин Кок-Тобе", "act": "Ночь", "scene": "res://scenes/race_02_koktobe.tscn"},
 	{"id": "karaoke", "num": 11, "title": "Караоке-бар", "act": "День", "scene": "res://scenes/level_11_karaoke.tscn"},
 	{"id": "concert", "num": 12, "title": "Концерт Мэдкида", "act": "День", "scene": "res://scenes/level_12_concert.tscn"},
 	{"id": "medeu", "num": 13, "title": "Дорога в горы и рехаб", "act": "День", "scene": "res://scenes/level_13_medeu.tscn"},

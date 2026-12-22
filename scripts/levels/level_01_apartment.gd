@@ -32,10 +32,12 @@ var _keys_revealed := false
 var _trim_mat: StandardMaterial3D
 var _wave_started := false
 var _wave_left := 0
+var _last_wave_spawned := false
 var _wave_barrier: StaticBody3D
 var _tv_screen: MeshInstance3D
 var _keys_marker: Node3D
 var _boss_ready := false
+var _bedroom_gates: Array[StaticBody3D] = []
 
 const V3 := "v3/"
 const FLOOR_Y := [0.0, -3.25, -6.5]
@@ -226,7 +228,7 @@ func _build_bedroom() -> void:
 	boss.said.connect(hud.show_message)
 	boss.hp_changed.connect(hud.set_boss_hp)
 	boss.defeated.connect(_on_boss_defeated)
-	add_trigger(Vector3(0, 1.0, 0), Vector3(6.6, 2.4, 5.6), _on_bedroom_enter, false)
+	add_trigger(Vector3(0, 1.0, 0), Vector3(5.0, 2.4, 4.2), _on_bedroom_enter, false)
 
 	for x in [-1.32, 1.32]:
 		add_prop(M + "nightstand", Vector3(x, 0, -2.65), Vector3(0.45, 0.6, 0.4))
@@ -309,12 +311,18 @@ func _on_bedroom_enter(_p: Node) -> void:
 	if not _boss_ready or boss.state != BossBed.State.SLEEP:
 		return
 	player.set_checkpoint(Vector3(0, 1.0, 1.8))
+	var gate_color := Color(0.45, 0.31, 0.25)
+	_bedroom_gates.append(add_box(Vector3(3.5, 1.07, -0.1), Vector3(0.135, 2.14, 1.00), gate_color))
+	_bedroom_gates.append(add_box(Vector3(2.45, 1.07, 3.0), Vector3(1.00, 2.14, 0.135), gate_color))
 	hud.show_boss("КРОВАТЬ-ЛЕНТЯЙКА", BossBed.MAX_HP, BossBed.TIER, BossBed.LEVEL)
 	boss.wake_up()
 
 
 func _on_boss_defeated() -> void:
 	hud.hide_boss()
+	for gate in _bedroom_gates:
+		gate.queue_free()
+	_bedroom_gates.clear()
 	Game.add_bueno(10)
 	_door.queue_free()
 	if is_instance_valid(_keys_marker):
@@ -400,7 +408,8 @@ func _build_living_room() -> void:
 	# «стенка» у северной стены — на ней ключи (после того как Тома дёрнет дверь)
 	add_prop(V3 + "sideboard", Vector3(5.6, 0, -4.2), Vector3(2.6, 2.2, 0.5))
 	add_prop(V3 + "wall_carpet", Vector3(4.3, 1.55, 0.6), Vector3.ONE, 90.0, false)     # ковёр на стене (спальня за ней)
-	add_prop(V3 + "sofa", Vector3(4.05, 0, 0.6), Vector3(0.9, 0.85, 2.2), 90.0)
+	# Keep capsule clearance on both sides of the bedroom doorway.
+	add_prop(V3 + "sofa", Vector3(4.05, 0, 1.27), Vector3(0.9, 0.85, 2.2), 90.0)
 	add_prop(V3 + "coffee_table", Vector3(5.4, 0, 0.6), Vector3(0.6, 0.5, 1.1), 90.0)
 	add_prop(V3 + "armchair", Vector3(6.5, 0, 2.2), Vector3(0.85, 0.9, 0.85), 180.0)
 	add_prop(V3 + "tv_stand", Vector3(9.95, 0, 0.6), Vector3(0.5, 0.55, 0.9), -90.0)
@@ -467,6 +476,7 @@ func _on_living_enter(_p: Node) -> void:
 	_spawn_wave([Vector3(4.6, 0.3, -0.6), Vector3(4.6, 0.3, 1.9), Vector3(5.2, 0.3, -3.6), Vector3(8.6, 0.3, 1.4)])
 	await get_tree().create_timer(6.0).timeout
 	_spawn_wave([Vector3(9.4, 0.3, -2.8), Vector3(8.0, 0.3, 2.4), Vector3(5.6, 0.3, 2.4), Vector3(9.6, 0.3, 2.0)])
+	_last_wave_spawned = true
 
 
 func _spawn_wave(points: Array) -> void:
@@ -476,13 +486,14 @@ func _spawn_wave(points: Array) -> void:
 		e.max_hp = 2.0
 		e.chase_radius = 12.0
 		e._calm = 0.3
+		e.return_on_fall = true
 		_wave_left += 1
 		e.defeated.connect(_on_wave_enemy_dead)
 
 
 func _on_wave_enemy_dead() -> void:
 	_wave_left -= 1
-	if _wave_left <= 0 and is_instance_valid(_wave_barrier):
+	if _last_wave_spawned and _wave_left <= 0 and is_instance_valid(_wave_barrier):
 		_wave_barrier.queue_free()
 		Game.add_bueno(5)
 		hud.show_message("Набег отбит! +5 Bueno" + ("" if _keys_revealed else ". Теперь — к выходу"), 3.0)
@@ -504,7 +515,8 @@ func _flight(xa: float, xb: float, z0: float, z1: float, ya: float, yb: float, m
 		add_deco(st, Vector3(cx, top + rise * 0.5 - 0.06, (z0 + z1) / 2.0))
 	# наклонная плита снизу (видно с нижнего этажа) + коллизия-пандус по кромкам ступеней
 	var length := sqrt(run * run + (ya - yb) * (ya - yb))
-	var phi := atan2(yb - ya, run)
+	# The box's local +Y must point up on both directions of the switchback.
+	var phi := atan2((yb - ya) * signf(run), absf(run))
 	var normal := Vector3(-sin(phi), cos(phi), 0)
 	var mid := Vector3((xa + xb) / 2.0, (ya + yb) / 2.0, (z0 + z1) / 2.0)
 	var ramp := add_box(mid - normal * 0.16, Vector3(length, 0.3, z1 - z0), Color.WHITE, Vector3(0, 0, rad_to_deg(phi)))

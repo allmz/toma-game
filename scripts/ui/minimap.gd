@@ -31,7 +31,8 @@ func setup(lv: Node3D, pl: Node3D) -> void:
 	var c := r.get_center()
 	_rect = Rect2(c - Vector2(side, side) / 2.0, Vector2(side, side))
 	view_m = clampf(side * 0.22, 14.0, 34.0)
-	_snapshot(float(lv.get("map_height")) if lv.get("map_height") else 60.0)
+	if DisplayServer.get_name() != "headless":
+		_snapshot(float(lv.get("map_height")) if lv.get("map_height") else 60.0)
 
 
 func _snapshot(height: float) -> void:
@@ -43,6 +44,7 @@ func _snapshot(height: float) -> void:
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.size = _rect.size.x
+	cam.set_cull_mask_value(20, false)
 	cam.near = 0.05
 	cam.far = height + 80.0
 	cam.position = Vector3(_rect.get_center().x, height, _rect.get_center().y)

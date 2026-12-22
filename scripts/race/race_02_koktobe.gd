@@ -27,7 +27,6 @@ func _spawn_cars() -> void:
 
 
 func _build_scenery() -> void:
-	var pine := Util.make_mat(Color(0.10, 0.19, 0.17))
 	var ridge := Util.make_mat(Color(0.11, 0.12, 0.22))
 	var pole := Util.make_mat(Color(0.22, 0.26, 0.32))
 	var head := Util.glow_mat(Color(0.72, 0.86, 1.0), 2.5)
@@ -35,6 +34,7 @@ func _build_scenery() -> void:
 		_cone(Vector3(-180 + i * 45.0, 0, -190 - (i % 3) * 12), 58.0, 38.0 + (i * 11) % 44, ridge, 5)
 	var d := 0.0
 	var index := 0
+	var trees: Array[Transform3D] = []
 	while d < track_len:
 		var p := track.sample_baked(d)
 		var tangent := (track.sample_baked(fposmod(d + 1, track_len)) - p).normalized()
@@ -42,7 +42,9 @@ func _build_scenery() -> void:
 		for sign in [-1, 1]:
 			var base: Vector3 = p + side * sign * (16.0 + (index % 3) * 2.3)
 			if base.distance_to(track.sample_baked(track.get_closest_offset(base))) > 10.0:
-				_cone(base, 1.55 + index % 3 * 0.5, 5.2 + index % 5, pine, 6)
+				var scale_factor := 1.25 + (index % 5) * 0.17
+				var tree_basis := Basis(Vector3.UP, index * 0.77).scaled_local(Vector3.ONE * scale_factor)
+				trees.append(Transform3D(tree_basis, base))
 		if index % 3 == 0:
 			var base := p + side * 8.55
 			var post := Util.cylinder(0.1, 5.4, Color.WHITE, base + Vector3.UP * 2.7)
@@ -59,11 +61,28 @@ func _build_scenery() -> void:
 			add_child(light)
 		d += 8.0
 		index += 1
+	_add_spruces(trees)
 	var tower := Util.cylinder(0.95, 51.0, Color(0.36, 0.39, 0.48), Vector3(105, 25.5, -136))
 	add_child(tower)
 	var deck := Util.cylinder(3.8, 2.4, Color(0.33, 0.42, 0.53), Vector3(105, 40, -136))
 	deck.material_override = head
 	add_child(deck)
+
+
+func _add_spruces(placements: Array[Transform3D]) -> void:
+	var scene := preload("res://assets/models/scenery/spruce.glb").instantiate()
+	var model := scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = model.mesh
+	multi.instance_count = placements.size()
+	for i in placements.size():
+		multi.set_instance_transform(i, placements[i] * model.transform)
+	var grove := MultiMeshInstance3D.new()
+	grove.multimesh = multi
+	grove.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(grove)
+	scene.free()
 
 
 func _cone(base: Vector3, radius: float, height: float, material: Material, sides: int) -> void:

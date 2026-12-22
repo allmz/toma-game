@@ -1,5 +1,8 @@
 extends "res://scripts/core/level_base.gd"
 const AoeMarker = preload("res://scripts/objects/aoe_marker.gd")
+const RouteDressing = preload("res://scripts/levels/route_dressing.gd")
+const HEADSET = preload("res://assets/models/scenery/monitor_headset.glb")
+const APRON = preload("res://assets/models/scenery/bartender_apron.glb")
 ## Игровые маршруты для локаций 3–4 и 6–14. Каждый вариант имеет собственную
 ## геометрию, цвет, препятствия и арену. Сюжетные сцены добавляются позже.
 
@@ -103,6 +106,8 @@ func build() -> void:
 	for spec in [[-2.5, 12], [3.5, 31], [-3.0, 49]]:
 		var enemy = add_normis(Vector3(spec[0], _ground_y(spec[1]) + 1.2, spec[1]), _cfg.enemy, accent.darkened(0.18), 1.0)
 		enemy.chase_radius = 9.0
+		if route_id == "pc_club":
+			enemy.add_rig_prop(HEADSET, "mixamorig_Head", Vector3(0, 0.07, 0.0))
 	for z in [6, 10, 24, 28, 43, 47, 61, 85]:
 		add_bueno(Vector3(0, _ground_y(z) + 0.8, z))
 	var arena := _ground_y(68.0)
@@ -113,16 +118,33 @@ func build() -> void:
 		for z in LECTURE_Z:
 			add_box(Vector3(0, 0.04, z), Vector3(3.8, 0.08, 3.8), trim_mat)
 		_lecture_indicator = add_objective(Vector3(0, 0, LECTURE_Z[0]))
-	_gate = add_box(Vector3(0, arena + 3.3, 76), Vector3(18, 6.6, 0.5), trim_mat)
+	_build_arena_gate(arena, wall_mat, trim_mat)
 	_build_boss(accent)
+	RouteDressing.new().build(self, route_id, accent)
 	add_trigger(Vector3(0, arena + 2.4, 62), Vector3(18, 7, 3), _start_boss)
+	add_trigger(Vector3(0, arena + 1.5, 79), Vector3(16, 3, 3), _passed_arena_gate)
 	add_trigger(Vector3(0, arena + 2.4, 91), Vector3(16, 7, 5), _finish_route, false)
 	_arena_objective = add_objective(Vector3(0, arena, 70))
 	_arena_objective.visible = route_id != "turan"
-	_exit_objective = add_objective(Vector3(0, arena, 91))
+	_exit_objective = add_objective(Vector3(0, arena, 76))
 	_exit_objective.hide()
 	map_rect = Rect2(-13, -2, 26, 100)
 	map_height = 42.0
+
+
+func _build_arena_gate(floor_y: float, wall: Material, trim: Material) -> void:
+	var metal := Util.make_mat(Color(0.20, 0.23, 0.28), false)
+	for side in [-1.0, 1.0]:
+		add_box(Vector3(side * 5.5, floor_y + 3.3, 76), Vector3(7.0, 6.6, 0.52), wall)
+		add_box(Vector3(side * 2.05, floor_y + 2.2, 75.66), Vector3(0.27, 4.4, 0.23), trim)
+	add_box(Vector3(0, floor_y + 5.5, 76), Vector3(4.2, 2.2, 0.53), wall)
+	add_box(Vector3(0, floor_y + 4.46, 75.65), Vector3(4.25, 0.26, 0.25), trim)
+	_gate = add_box(Vector3(0, floor_y + 2.20, 76), Vector3(4.15, 4.4, 0.50), metal)
+	for y in [-1.68, -1.10, -0.52, 0.06, 0.64, 1.22, 1.8]:
+		_gate.add_child(Util.box(Vector3(4.07, 0.065, 0.053), _cfg.color.darkened(0.30), Vector3(0, y, -0.26)))
+	var status_light := Util.box(Vector3(0.18, 0.12, 0.04), Color.WHITE, Vector3(0, 1.98, -0.28))
+	status_light.material_override = Util.glow_mat(_cfg.color.lightened(0.34), 1.2)
+	_gate.add_child(status_light)
 
 
 func _ground_y(z: float) -> float:
@@ -282,7 +304,6 @@ func _build_theme(accent: Color) -> void:
 		"medeu":
 			for z in [10.0, 23.0, 34.0, 42.0, 53.0, 66.0, 79.0, 91.0]:
 				for side in [-1, 1]:
-					add_instanced("life/blossom_tree", Vector3(side * 9.8, _ground_y(z) - 0.9, z))
 					add_box(Vector3(side * 11.6, _ground_y(z) - 1.7, z), Vector3(3, 3, 4.8), dark, Vector3(15, 25 * side, 24))
 			_exit_arch(Vector3(0, _ground_y(91), 93), pale, dark)
 		"heaven":
@@ -326,6 +347,10 @@ func _build_boss(accent: Color) -> void:
 	_boss.drop_bueno = 6
 	_boss.return_on_fall = true
 	add_child(_boss)
+	if route_id == "pc_club":
+		_boss.add_rig_prop(HEADSET, "mixamorig_Head", Vector3(0, 0.07, 0.0))
+	elif route_id == "karaoke":
+		_boss.add_rig_prop(APRON, "mixamorig_Spine1", Vector3(0, -0.06, -0.035))
 	_boss.defeated.connect(_boss_defeated)
 	_boss.hp_changed.connect(hud.set_boss_hp)
 
@@ -512,7 +537,10 @@ func _gnome_strike() -> bool:
 func _boss_defeated() -> void:
 	_boss_cleared = true
 	hud.hide_boss()
-	_gate.queue_free()
+	(_gate.get_child(1) as CollisionShape3D).set_deferred("disabled", true)
+	var opening := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	opening.tween_property(_gate, "position:y", _gate.position.y + 4.65, 0.36)
+	opening.tween_callback(_gate.queue_free)
 	_arena_objective.hide()
 	_exit_objective.show()
 	var reward_y := _ground_y(69)
@@ -526,6 +554,11 @@ func _finish_route(_p: Node) -> void:
 	for prize: String in STAGE_PRIZES.get(route_id, []):
 		Game.give_item(prize)
 	complete_level("ИГРА ПРОЙДЕНА!" if route_id == "heaven" else "УРОВЕНЬ ПРОЙДЕН!")
+
+
+func _passed_arena_gate(_p: Node) -> void:
+	if _boss_cleared:
+		_exit_objective.position.z = 91.0
 
 
 func _casino_prize(gamble: bool) -> void:

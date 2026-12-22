@@ -40,6 +40,8 @@ func start() -> void:
 func next_track() -> void:
 	_idx = (_idx + 1) % _order.size()
 	var t: Dictionary = TRACKS[_order[_idx]]
+	if DisplayServer.get_name() == "headless":
+		return
 	var stream: AudioStream = load(t.path)
 	if stream == null:
 		return

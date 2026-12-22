@@ -82,7 +82,7 @@ func _ready() -> void:
 		visual.rotation.y = PI
 		_body.add_child(visual)
 		return
-	if _build_puppet(cap.height):
+	if _build_puppet(cap.height / size):
 		return
 	var torso := Util.capsule(0.4, 1.7, base_color)
 	_mat = torso.mesh.material
@@ -240,6 +240,11 @@ var _was_chasing := false
 ## Уже гонится — присед не помогает спрятаться.
 func chasing_now() -> bool:
 	return _was_chasing
+
+
+func add_rig_prop(scene: PackedScene, bone: String, offset: Vector3) -> void:
+	if _rig:
+		_rig.attach_prop(scene, bone, offset)
 
 
 ## Замереть (супер-ульта Томы): не двигается и не бьёт.

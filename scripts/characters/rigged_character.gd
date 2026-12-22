@@ -438,6 +438,23 @@ func set_gnome(on: bool) -> void:
 	_gnome_hat.visible = on
 
 
+func attach_prop(scene: PackedScene, bone_name: String, offset: Vector3) -> void:
+	if skeleton == null or scene == null:
+		return
+	var bone := skeleton.find_bone(bone_name)
+	if bone < 0:
+		return
+	var pose := skeleton.global_transform * skeleton.get_bone_global_pose(bone)
+	var facing := global_basis * Basis(Vector3.UP, PI)
+	var prop_pose := Transform3D(facing, pose.origin + global_basis * offset)
+	var attachment := BoneAttachment3D.new()
+	attachment.bone_name = bone_name
+	skeleton.add_child(attachment)
+	var prop := scene.instantiate() as Node3D
+	prop.transform = pose.affine_inverse() * prop_pose
+	attachment.add_child(prop)
+
+
 func set_weapon(w: String) -> void:
 	for c in _weapon_holder.get_children():
 		c.queue_free()
