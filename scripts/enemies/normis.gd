@@ -29,6 +29,10 @@ var drop_bueno := 3
 var size := 1.0               # 0.4 — таракан, 1 — человек
 var model := ""               # people/<model>.glb; пусто — по цвету
 var rig_id := "patsan"         # можно назначить существующего персонажа конкретному врагу
+var visual_scene: PackedScene
+var accessory_scene: PackedScene
+var damage_filter: Callable
+var return_on_fall := false
 var _puppet: Node3D
 var _rig: Node3D             # Tripo-модель (RiggedCharacter), если есть
 var _squat := true
@@ -67,6 +71,17 @@ func _ready() -> void:
 		_build_roach(cap.height)
 		return
 	_body.scale = Vector3.ONE * size
+	if accessory_scene:
+		var accessory := accessory_scene.instantiate() as Node3D
+		accessory.position = Vector3(0, 0.02, 0.24)
+		accessory.rotation.y = PI
+		_body.add_child(accessory)
+	if visual_scene:
+		var visual := visual_scene.instantiate() as Node3D
+		visual.position.y = -0.85
+		visual.rotation.y = PI
+		_body.add_child(visual)
+		return
 	if _build_puppet(cap.height):
 		return
 	var torso := Util.capsule(0.4, 1.7, base_color)
@@ -157,10 +172,10 @@ func _physics_process(delta: float) -> void:
 		var hv := Vector2(velocity.x, velocity.z).length()
 		_puppet.move_speed = 0.0 if _stun > 0.0 else hv
 		_puppet.airborne = not is_on_floor() and velocity.y > 1.0
-	elif _flash > 0.0:
+	elif _mat and _flash > 0.0:
 		_flash -= delta
 		_mat.albedo_color = Color(1, 1, 1)
-	else:
+	elif _mat:
 		_mat.albedo_color = base_color
 
 	if not is_on_floor():
@@ -212,7 +227,11 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 	if global_position.y < -25.0:
-		queue_free()
+		if return_on_fall:
+			velocity = Vector3.ZERO
+			global_position = _home
+		else:
+			queue_free()
 
 
 var _was_chasing := false
@@ -238,6 +257,10 @@ func take_percent(frac: float) -> void:
 func take_hit(dir: Vector3, dmg := 1.0) -> void:
 	if hp <= 0:
 		return
+	if damage_filter.is_valid():
+		dmg = damage_filter.call(dmg)
+		if dmg <= 0.0:
+			return
 	hp -= dmg
 	hp_changed.emit(maxf(hp, 0.0))
 	_hp_bar.set_value(hp / max_hp)

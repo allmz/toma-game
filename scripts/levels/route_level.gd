@@ -18,6 +18,36 @@ const ROUTES := {
 	"heaven": {"title": "Небеса", "kind": "heaven", "boss": "Архангел", "color": Color(0.95, 0.85, 0.53), "enemy": "ангел", "reward": "seeds"},
 }
 
+const PROP_SIZES := {
+	"office": Vector3(2.35, 1.08, 1.0),
+	"lecture": Vector3(2.65, 0.98, 1.35),
+	"mall": Vector3(2.4, 1.85, 1.17),
+	"pc": Vector3(2.2, 1.42, 0.91),
+	"court": Vector3(0.42, 3.48, 0.42),
+	"slot": Vector3(1.48, 2.08, 0.87),
+	"bar": Vector3(2.76, 1.45, 0.92),
+	"speaker": Vector3(0.85, 2.44, 0.78),
+}
+const FLOOR_TEXTURE := {
+	"office": "linoleum", "campus": "parquet", "mall": "metro_tiles",
+	"pc": "carpet", "court": "rubber", "casino": "carpet",
+	"karaoke": "wood_dark", "concert": "concrete", "mountain": "concrete",
+	"heaven": "paving",
+}
+const CROSSINGS := {
+	"loans": [-5.2, 4.3, -4.8], "turan": [4.7, -4.7, 0.0],
+	"mall": [0.0, 5.8, -5.8], "pc_club": [-6.0, 0.0, 6.0],
+	"basketball": [0.0, 0.0, 0.0], "casino": [-4.8, 4.8, 0.0],
+	"karaoke": [5.8, 2.0, -5.8], "concert": [-5.8, 0.0, 5.8],
+	"medeu": [5.4, -5.4, 4.8], "heaven": [-4.6, 4.6, -4.6],
+}
+const LECTURE_Z := [10.0, 29.0, 48.0]
+const STAGE_PRIZES := {
+	"loans": ["gold_chain"], "turan": ["student_id", "pointer"],
+	"mall": ["earbuds"], "pc_club": ["nunchaku"],
+	"basketball": ["basketball"], "concert": ["microphone"],
+}
+
 var _cfg: Dictionary
 var _gate: StaticBody3D
 var _boss: CharacterBody3D
@@ -25,9 +55,18 @@ var _boss_started := false
 var _lecture_index := 0
 var _lecture_time := 0.0
 var _lecture_gate: StaticBody3D
-const LECTURE_Z := [10.0, 29.0, 48.0]
+var _lecture_indicator: Node3D
 var _call_cooldown := 2.5
-
+var _attack_index := 0
+var _arena_objective: Node3D
+var _exit_objective: Node3D
+var _boss_cleared := false
+var _heaven_phase := 0
+var _ball: Node3D
+var _smoke_hazards: Array[Vector4] = []
+var _lecture_checked := false
+var _casino_claimed := false
+var _rendered_prop := {}
 
 func _ready() -> void:
 	_cfg = ROUTES.get(route_id, ROUTES.loans)
@@ -39,154 +78,461 @@ func _ready() -> void:
 	super._ready()
 
 
+func after_spawn() -> void:
+	player._body.rotation.y = spawn_yaw
+	if route_id == "heaven":
+		player.gnome_attack = _gnome_strike
+
+
 func build() -> void:
 	var accent: Color = _cfg.color
-	var floor_mat := Util.make_mat(accent.darkened(0.53))
-	var wall_mat := Util.make_mat(accent.lightened(0.16))
+	var texture: String = FLOOR_TEXTURE[_cfg.kind]
+	var floor_mat := tex_mat("res://assets/textures/v2/%s_albedo.png" % texture, 2.1, accent.lightened(0.55))
+	var wall_mat := tex_mat("res://assets/textures/v2/paint_white_albedo.png", 3.0, accent.lightened(0.56))
 	var trim_mat := Util.make_mat(accent)
-	# Три коротких разрыва пола дают маршрут с прыжками; боковые платформы
-	# оставляют простой обход. Последний участок — закрываемая босс-арена.
-	for segment in [[0.0, 17.0], [20.0, 36.0], [39.0, 55.0], [58.0, 96.0]]:
-		var a: float = segment[0]
-		var b: float = segment[1]
-		add_box(Vector3(0, -0.45, (a + b) * 0.5), Vector3(18, 0.9, b - a), floor_mat)
-	for z in [18.5, 37.5, 56.5]:
-		add_box(Vector3(-5.2, 0.20, z), Vector3(3.2, 0.4, 3.5), trim_mat)
-		add_box(Vector3(4.8, 0.55, z), Vector3(2.3, 1.1, 2.3), wall_mat)
-		add_bueno(Vector3(-5.2, 1.0, z))
-		add_bueno(Vector3(4.8, 1.7, z))
-	for side in [-1, 1]:
-		add_box(Vector3(side * 9.3, 2.3, 48), Vector3(0.6, 4.6, 96), wall_mat)
-		for z in range(8, 92, 12):
-			add_box(Vector3(side * 8.9, 0.12, z), Vector3(0.4, 0.24, 2.5), trim_mat)
-	add_box(Vector3(0, 2.3, -0.3), Vector3(19, 4.6, 0.5), wall_mat)
-	add_box(Vector3(0, 2.3, 96.3), Vector3(19, 4.6, 0.5), wall_mat)
+	var segments := [[0.0, 17.0], [20.0, 36.0], [39.0, 55.0], [58.0, 96.0]]
+	for i in segments.size():
+		var start: float = segments[i][0]
+		var end: float = segments[i][1]
+		var ground := _ground_y((start + end) * 0.5)
+		var wide := 18.0 if i == 3 else _floor_width()
+		add_box(Vector3(0, ground - 0.45, (start + end) * 0.5), Vector3(wide, 0.9, end - start), floor_mat)
+	_build_crossings(trim_mat)
+	_build_shell(wall_mat, trim_mat)
 	_build_theme(accent)
-	for spec in [[-2.5, 1.5, 12], [3.5, 1.5, 31], [-3.0, 1.5, 49]]:
-		var e = add_normis(Vector3(spec[0], spec[1], spec[2]), _cfg.enemy, accent.darkened(0.18), 1.0)
-		e.chase_radius = 9.0
+	for spec in [[-2.5, 12], [3.5, 31], [-3.0, 49]]:
+		var enemy = add_normis(Vector3(spec[0], _ground_y(spec[1]) + 1.2, spec[1]), _cfg.enemy, accent.darkened(0.18), 1.0)
+		enemy.chase_radius = 9.0
 	for z in [6, 10, 24, 28, 43, 47, 61, 85]:
-		add_bueno(Vector3(0, 0.8, z))
-	add_bueno(Vector3(6, 1.0, 68), true)
-	add_checkpoint(Vector3(0, 1.5, 58), Vector3(14, 3, 4))
+		add_bueno(Vector3(0, _ground_y(z) + 0.8, z))
+	var arena := _ground_y(68.0)
+	add_bueno(Vector3(6, arena + 1.0, 68), true)
+	add_checkpoint(Vector3(0, arena + 1.0, 59), Vector3(14, 3, 2))
 	if route_id == "turan":
-		_lecture_gate = add_box(Vector3(0, 2.25, 57), Vector3(17.5, 4.5, 0.5), wall_mat)
+		_lecture_gate = add_box(Vector3(0, 3.0, 57), Vector3(18, 6.0, 0.5), wall_mat)
 		for z in LECTURE_Z:
 			add_box(Vector3(0, 0.04, z), Vector3(3.8, 0.08, 3.8), trim_mat)
-	_gate = add_box(Vector3(0, 2.25, 76), Vector3(17.5, 4.5, 0.5), trim_mat)
+		_lecture_indicator = add_objective(Vector3(0, 0, LECTURE_Z[0]))
+	_gate = add_box(Vector3(0, arena + 3.3, 76), Vector3(18, 6.6, 0.5), trim_mat)
 	_build_boss(accent)
-	add_trigger(Vector3(0, 1.5, 61), Vector3(16, 3, 3), _start_boss)
-	add_trigger(Vector3(0, 1.5, 91), Vector3(16, 3, 5), _finish_route, false)
-	add_objective(Vector3(0, 0, 70))
+	add_trigger(Vector3(0, arena + 2.4, 62), Vector3(18, 7, 3), _start_boss)
+	add_trigger(Vector3(0, arena + 2.4, 91), Vector3(16, 7, 5), _finish_route, false)
+	_arena_objective = add_objective(Vector3(0, arena, 70))
+	_arena_objective.visible = route_id != "turan"
+	_exit_objective = add_objective(Vector3(0, arena, 91))
+	_exit_objective.hide()
 	map_rect = Rect2(-13, -2, 26, 100)
-	map_height = 38.0
+	map_height = 42.0
+
+
+func _ground_y(z: float) -> float:
+	if route_id == "medeu":
+		return 1.4 * (int(z >= 20.0) + int(z >= 39.0) + int(z >= 58.0))
+	return 0.0
+
+
+func _floor_width() -> float:
+	return 14.0 if route_id in ["medeu", "heaven", "pc_club"] else 18.0
+
+
+func _build_crossings(material: Material) -> void:
+	for i in 3:
+		var z: float = [18.5, 37.5, 56.5][i]
+		var x: float = CROSSINGS[route_id][i]
+		var ground := _ground_y(z)
+		var rise := 0.7 if route_id == "medeu" else 0.42
+		match route_id:
+			"mall":
+				# Escalator steps leave a faster jump down the other side.
+				for j in 7:
+					add_box(Vector3(x, (j + 1) * 0.09, z - 1.5 + j * 0.5), Vector3(3.2, (j + 1) * 0.18, 0.51), material)
+				add_rail([Vector3(x - 1.5, 1, z - 2), Vector3(x - 1.5, 2, z + 2)], _cfg.color)
+			"concert", "heaven":
+				add_mover(Vector3(-3.6, -0.24, z), Vector3(3.6, 0.25, z), Vector3(2.8, 0.38, 2.6), _cfg.color, 0.26)
+			_:
+				add_box(Vector3(x, ground + rise - 0.20, z), Vector3(3.0, 0.4, 2.7), material)
+		if route_id == "heaven":
+			add_instanced("routes/cloud", Vector3(x, -0.45, z))
+		add_bueno(Vector3(x, ground + rise + 0.8, z))
+		add_bueno(Vector3(0, ground + 0.8, z + 2.3))
+
+
+func _build_shell(wall: Material, trim: Material) -> void:
+	var outdoor := route_id in ["basketball", "medeu", "heaven"]
+	for side in [-1, 1]:
+		if not outdoor:
+			add_box(Vector3(side * 9.3, 3.4, 48), Vector3(0.6, 6.8, 96), wall)
+			for z in range(5, 96, 10):
+				add_box(Vector3(side * 8.95, 2.5, z), Vector3(0.45, 5.0, 0.45), trim)
+				var glass := Util.box(Vector3(0.10, 2.2, 3.6), Color(0.53, 0.71, 0.80))
+				add_deco(glass, Vector3(side * 8.94, 3.25, z + 4))
+				for edge in [-1.0, 1.0]:
+					add_deco(Util.box(Vector3(0.16, 0.12, 3.75), Color(0.91, 0.94, 0.93)), Vector3(side * 8.88, 3.25 + edge * 1.1, z + 4))
+					add_deco(Util.box(Vector3(0.16, 2.2, 0.1), Color(0.91, 0.94, 0.93)), Vector3(side * 8.88, 3.25, z + 4 + edge * 1.8))
+		elif route_id != "heaven":
+			for z in range(7, 95, 8):
+				add_box(Vector3(side * 6.8, _ground_y(z) + 0.42, z), Vector3(0.25, 0.84, 4.7), trim)
+		add_box(Vector3(side * 8.85, _ground_y(70) + 2.6, 78), Vector3(0.65, 5.2, 36), wall)
+	add_box(Vector3(0, 2.3, -0.3), Vector3(19, 4.6, 0.5), wall)
+	add_box(Vector3(0, _ground_y(96) + 2.3, 96.3), Vector3(19, 4.6, 0.5), wall)
+	if not outdoor:
+		_build_room_dividers(wall, trim)
+
+
+func _build_room_dividers(wall: Material, trim: Material) -> void:
+	var doorways := {"loans": [-2.3, 3.2, -2.5], "turan": [0.0, 0.0, 0.0], "pc_club": [2.1, -2.1, 2.1]}
+	if not doorways.has(route_id):
+		return
+	for i in 3:
+		var z: float = [15.1, 34.0, 54.0][i]
+		var opening: float = doorways[route_id][i]
+		var left := opening - 2.1
+		var right := opening + 2.1
+		add_box(Vector3((left - 9.0) * 0.5, 2.45, z), Vector3(9.0 + left, 4.9, 0.4), wall)
+		add_box(Vector3((right + 9.0) * 0.5, 2.45, z), Vector3(9.0 - right, 4.9, 0.4), wall)
+		add_box(Vector3(opening, 4.25, z), Vector3(4.3, 1.3, 0.47), trim)
+		for edge in [-1, 1]:
+			add_instanced("life/pot_aloe", Vector3(opening + edge * 2.75, 0.0, z - 0.7))
 
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
-	if route_id == "loans" and _boss_started and is_instance_valid(_boss) and is_instance_valid(player):
+	if _boss_started and not _boss_cleared and is_instance_valid(_boss) and is_instance_valid(player):
 		_call_cooldown -= delta
-		if _call_cooldown <= 0.0 and _boss.global_position.distance_to(player.global_position) < 22.0:
-			_call_cooldown = 4.8
-			var ring := AoeMarker.new()
-			ring.position = Vector3(player.global_position.x, 0.0, player.global_position.z)
-			ring.radius = 2.3
-			ring.delay = 1.25
-			ring.damage = 12.0
-			ring.color = Color(1.0, 0.78, 0.18)
-			add_child(ring)
+		if _call_cooldown <= 0.0 and player.global_position.z >= 60.0:
+			_cast_boss_attack()
+	_update_ball_return()
+	_update_smoke(delta)
 	if route_id != "turan" or _lecture_index >= LECTURE_Z.size() or not is_instance_valid(player):
 		return
 	var goal := Vector2(0.0, LECTURE_Z[_lecture_index])
 	var here := Vector2(player.global_position.x, player.global_position.z)
 	if here.distance_to(goal) > 1.9 or player.global_position.y > 2.0:
 		_lecture_time = 0.0
+		_lecture_checked = false
 		return
 	_lecture_time += delta
+	if not _lecture_checked and _lecture_time >= 1.0:
+		_lecture_checked = true
+		_ring(Vector3(here.x, 0, here.y), 0.70, 0.85)
 	if _lecture_time >= 3.5:
 		_lecture_time = 0.0
+		_lecture_checked = false
 		_lecture_index += 1
 		hud.show_message("Пара %d/3" % _lecture_index, 2.0)
 		if _lecture_index == LECTURE_Z.size():
 			_lecture_gate.queue_free()
+			_lecture_indicator.hide()
+			_arena_objective.show()
+		else:
+			_lecture_indicator.position.z = LECTURE_Z[_lecture_index]
+
+
+func _prop(id: String, pos: Vector3, yaw := 0.0) -> void:
+	var path := "routes/" + id
+	if not _rendered_prop.has(id):
+		_rendered_prop[id] = ResourceLoader.exists("res://assets/models/%s.glb" % path)
+	if _rendered_prop[id]:
+		add_prop(path, pos, PROP_SIZES[id], yaw)
 
 
 func _build_theme(accent: Color) -> void:
-	var k: String = _cfg.kind
-	var dark := accent.darkened(0.5)
+	var dark := accent.darkened(0.58)
 	var pale := accent.lightened(0.34)
-	match k:
-		"office", "campus":
-			for z in [10, 29, 48]:
-				for x in [-6.0, 5.5]:
-					add_box(Vector3(x, 0.55, z), Vector3(2.5, 1.1, 1.15), dark)
-					add_box(Vector3(x, 1.15, z), Vector3(2.8, 0.12, 1.5), pale)
-					add_box(Vector3(x, 1.65, z - 0.3), Vector3(0.8, 0.75, 0.1), Color(0.12, 0.16, 0.22))
-			if k == "campus":
-				for z in [4, 25, 45, 65, 86]:
-					for x in [-7.8, 7.8]: add_box(Vector3(x, 2.5, z), Vector3(0.65, 5.0, 0.65), pale)
+	match route_id:
+		"loans", "turan":
+			var model := "office" if route_id == "loans" else "lecture"
+			for z in [8.0, 13.0, 26.0, 33.0, 44.0, 52.0]:
+				for side in [-1, 1]:
+					_prop(model, Vector3(side * 5.9, 0, z), side * 25.0)
 		"mall":
-			for z in [10, 26, 44, 62, 84]:
-				for x in [-6.0, 6.0]:
-					add_box(Vector3(x, 1.0, z), Vector3(3.0, 2.0, 2.0), pale)
-					add_box(Vector3(x, 2.15, z), Vector3(3.4, 0.25, 2.4), accent)
-		"pc":
-			for z in [8, 25, 43, 60, 82]:
-				for x in [-6.0, 6.0]:
-					add_box(Vector3(x, 0.6, z), Vector3(2.5, 1.2, 1.0), dark)
-					add_box(Vector3(x, 1.55, z), Vector3(1.55, 0.85, 0.10), Color(0.06, 0.2, 0.28))
-		"court":
-			for z in [13, 53, 82]:
-				add_box(Vector3(0, 3.5, z), Vector3(0.14, 7, 0.14), dark)
-				add_box(Vector3(0, 5.8, z + 0.6), Vector3(1.8, 1.15, 0.15), pale)
-				add_box(Vector3(0, 4.9, z + 1.0), Vector3(0.9, 0.1, 0.9), accent)
-		"casino", "karaoke", "concert":
-			for z in [11, 30, 50, 83]:
-				for x in [-6.0, 6.0]:
-					add_box(Vector3(x, 0.48, z), Vector3(2.5, 0.96, 1.5), dark)
-					add_box(Vector3(x, 1.05, z), Vector3(2.8, 0.12, 1.8), accent)
-			add_box(Vector3(0, 0.45, 69), Vector3(8, 0.9, 7), dark)
-		"mountain", "heaven":
-			for z in [8, 25, 43, 60, 84]:
-				for x in [-7.5, 7.5]:
-					add_box(Vector3(x, 1.6, z), Vector3(1.4, 3.2, 1.4), pale)
-					add_box(Vector3(x, 3.3, z), Vector3(2.0, 0.3, 2.0), accent)
+			for z in [9.0, 27.0, 47.0, 67.0, 86.0]:
+				for side in [-1, 1]:
+					_prop("mall", Vector3(side * 6.9, 0, z), side * 90.0)
+		"pc_club":
+			for z in [8.0, 12.0, 25.0, 31.0, 43.0, 49.0, 66.0, 86.0]:
+				for side in [-1, 1]:
+					_prop("pc", Vector3(side * 5.2, 0, z), side * 90.0)
+		"basketball":
+			for z in [12.0, 33.0, 51.0, 65.0, 74.0]:
+				_prop("court", Vector3(5.8 if int(z) % 2 == 0 else -5.8, 0, z), 90.0)
+				for side in [-1, 1]:
+					add_deco(Util.box(Vector3(0.07, 0.012, 7.0), Color.WHITE), Vector3(side * 4.0, 0.015, z))
+				add_deco(Util.box(Vector3(8, 0.012, 0.07), Color.WHITE), Vector3(0, 0.015, z + 3.5))
+		"casino":
+			for z in [8.0, 13.0, 26.0, 32.0, 44.0, 50.0, 84.0]:
+				for side in [-1, 1]:
+					_prop("slot", Vector3(side * 5.6, 0, z), side * 90.0)
+			for side in [-1, 1]:
+				var x: float = side * 4.0
+				add_deco(Util.box(Vector3(2.6, 0.08, 2.4), pale if side < 0 else accent), Vector3(x, 0.04, 88))
+				add_sign(Vector3(x, 1.55, 88), "4 Bueno" if side < 0 else "0 / 10 Bueno", 47)
+				var gamble: bool = side > 0
+				add_trigger(Vector3(x, 1.0, 88), Vector3(2.3, 2.0, 2.1), func(_p: Node) -> void: _casino_prize(gamble), false)
+		"karaoke":
+			for z in [11.0, 29.0, 48.0]:
+				_prop("bar", Vector3(5.9, 0, z), -90.0)
+				_prop("speaker", Vector3(-5.9, 0, z), 90.0)
+		"concert":
+			for z in [11.0, 29.0, 48.0, 65.0, 72.0]:
+				for side in [-1, 1]:
+					_prop("speaker", Vector3(side * 6.2, 0, z), side * -25.0)
+			for side in [-1, 1]:
+				add_box(Vector3(side * 5.4, 0.65, 68), Vector3(3, 1.3, 10), dark)
+		"medeu":
+			for z in [10.0, 23.0, 34.0, 42.0, 53.0, 66.0, 79.0, 91.0]:
+				for side in [-1, 1]:
+					add_instanced("life/blossom_tree", Vector3(side * 9.8, _ground_y(z) - 0.9, z))
+					add_box(Vector3(side * 11.6, _ground_y(z) - 1.7, z), Vector3(3, 3, 4.8), dark, Vector3(15, 25 * side, 24))
+			_exit_arch(Vector3(0, _ground_y(91), 93), pale, dark)
+		"heaven":
+			for z in range(2, 91, 5):
+				for side in [-1, 1]:
+					add_instanced("routes/cloud", Vector3(side * 7.1, -0.62, z), z * 17.0)
+			_exit_arch(Vector3(0, 0, 93), pale, accent)
+			add_box(Vector3(0, 0.45, 94.7), Vector3(2.3, 0.9, 1.3), pale)
+			add_box(Vector3(0, 1.35, 95.25), Vector3(2.3, 1.65, 0.20), accent)
+
+
+func _exit_arch(pos: Vector3, stone: Color, lintel: Color) -> void:
+	for x in [-2.6, 2.6]:
+		add_box(pos + Vector3(x, 2.5, 0), Vector3(0.55, 5.0, 0.55), stone)
+		add_box(pos + Vector3(x, 0.24, 0), Vector3(0.85, 0.48, 0.85), lintel)
+	add_box(pos + Vector3(0, 4.9, 0), Vector3(5.75, 0.52, 0.72), lintel)
 
 
 func _build_boss(accent: Color) -> void:
 	_boss = NormisScript.new()
-	_boss.position = Vector3(0, 1.2, 68)
+	_boss.position = Vector3(0, _ground_y(68) + 1.5, 68)
 	_boss.label_text = _cfg.boss
 	_boss.base_color = accent
-	_boss.size = 1.15
-	if route_id in ["loans", "turan", "basketball", "concert"]:
-		_boss.rig_id = {"loans": "collector", "turan": "symbat", "basketball": "aruzhan", "concert": "amina"}[route_id]
-	_boss.hp = 28.0
-	_boss.max_hp = 28.0
-	_boss.damage = 14.0
-	_boss.speed_chase = 4.3
+	_boss.size = 1.55 if route_id in ["medeu", "heaven"] else 1.15
+	var rig_ids := {"loans": "collector", "turan": "symbat", "basketball": "aruzhan", "concert": "amina"}
+	if rig_ids.has(route_id):
+		_boss.rig_id = rig_ids[route_id]
+	if route_id == "casino":
+		_boss.visual_scene = preload("res://assets/models/routes/slot.glb")
+	elif route_id == "medeu":
+		_boss.visual_scene = preload("res://assets/models/routes/vaka.glb")
+	elif route_id == "heaven":
+		_boss.damage_filter = _heaven_damage
+		_boss.accessory_scene = load("res://assets/models/routes/angel_wings.glb")
+	var health := {"loans": 18.0, "turan": 22.0, "medeu": 30.0, "heaven": 36.0}
+	_boss.hp = health.get(route_id, 24.0)
+	_boss.max_hp = _boss.hp
+	_boss.damage = 12.0
+	_boss.speed_chase = 3.0 if _boss.visual_scene else 4.0
 	_boss.chase_radius = 0.0
-	_boss.drop_bueno = 8
+	_boss.drop_bueno = 6
+	_boss.return_on_fall = true
 	add_child(_boss)
 	_boss.defeated.connect(_boss_defeated)
 	_boss.hp_changed.connect(hud.set_boss_hp)
 
 
 func _start_boss(_p: Node) -> void:
-	if _boss_started or not is_instance_valid(_boss): return
+	if _boss_started or _boss_cleared or not is_instance_valid(_boss):
+		return
 	_boss_started = true
-	_boss.chase_radius = 25.0
+	_arena_objective.hide()
+	_boss.chase_radius = 20.0
 	hud.show_boss(_cfg.boss.to_upper(), _boss.max_hp, "ОПАСНЫЙ", 4)
+	if route_id == "heaven":
+		_spawn_guards()
+
+
+func _cast_boss_attack() -> void:
+	var target := Vector3(clampf(player.global_position.x, -7.8, 7.8), _ground_y(68), clampf(player.global_position.z, 60.0, 74.5))
+	_attack_index += 1
+	_call_cooldown = 3.8
+	match route_id:
+		"loans":
+			_call_cooldown = 4.8
+			_ring(target, 2.3, 1.25)
+		"turan":
+			for x in [-3.2, 0.0, 3.2]:
+				_ring(target + Vector3(x, 0, 0), 1.35, 0.8 + absf(x) * 0.12)
+		"mall":
+			for i in 4:
+				_ring(Vector3(-6.0 + i * 4, target.y, target.z), 2.1, 0.65 + i * 0.32)
+		"pc_club":
+			var side := -1.0 if _attack_index % 2 == 0 else 1.0
+			for i in 5:
+				_ring(Vector3(side * (7.3 - i * 1.4), target.y, 63.0 + i * 2), 1.85, 0.7 + i * 0.17)
+		"basketball":
+			var landing := _ring(target, 2.3, 1.05)
+			landing.hit.connect(_land_ball)
+		"casino":
+			var lane := randi_range(0, 2)
+			for i in 4:
+				_ring(Vector3(-5.0 + lane * 5.0, target.y, 62 + i * 3.6), 2.2, 1.05)
+		"karaoke":
+			for x in [-3.0, 0.0, 3.0]:
+				_ring(target + Vector3(x, 0, 1.3), 1.5, 0.75 + absf(x) * 0.18)
+		"concert":
+			_call_cooldown = 2.4
+			for i in 3:
+				var center := Vector3(-5.5 + i * 5.5, target.y, 65.0 + (i + _attack_index) % 3 * 3.4)
+				_ring(center, 2.65, 0.60 + i * 0.30)
+		"medeu":
+			var marker := _ring(target, 3.15, 1.15)
+			marker.hit.connect(_spawn_smoke)
+		"heaven":
+			if _heaven_phase < 1:
+				_ring(target, 2.45, 1.0)
+			else:
+				for i in 5:
+					_ring(Vector3(target.x, target.y, 61 + i * 3), 1.8, 0.72 + i * 0.13)
+
+
+func _ring(pos: Vector3, radius: float, delay: float) -> Node3D:
+	var ring := AoeMarker.new()
+	ring.position = pos
+	ring.radius = radius
+	ring.delay = delay
+	ring.damage = 12.0
+	ring.color = _cfg.color.lightened(0.15)
+	add_child(ring)
+	return ring
+
+
+func _land_ball(pos: Vector3) -> void:
+	if _boss_cleared:
+		return
+	if is_instance_valid(_ball):
+		_ball.queue_free()
+	_ball = Util.sphere(0.36, Color(0.91, 0.38, 0.11))
+	_ball.position = pos + Vector3.UP * 0.43
+	add_child(_ball)
+	var band := Util.cylinder(0.365, 0.035, Color(0.22, 0.10, 0.06))
+	_ball.add_child(band)
+
+
+func _update_ball_return() -> void:
+	if not is_instance_valid(_ball) or _boss_cleared or not is_instance_valid(player):
+		return
+	if Input.is_action_just_pressed("attack") and player.global_position.distance_to(_ball.global_position) < 2.0:
+		var ball := _ball
+		_ball = null
+		var flight := create_tween()
+		flight.tween_property(ball, "global_position", _boss.global_position + Vector3.UP * 0.2, 0.24)
+		flight.tween_callback(ball.queue_free)
+		flight.tween_callback(func() -> void:
+			if is_instance_valid(_boss) and not _boss_cleared:
+				_boss.take_hit(Vector3.ZERO, 5.0))
+
+
+func _spawn_smoke(pos: Vector3) -> void:
+	if _boss_cleared:
+		return
+	_smoke_hazards.append(Vector4(pos.x, pos.y, pos.z, 2.2))
+	var smoke := GPUParticles3D.new()
+	smoke.position = pos + Vector3.UP * 0.4
+	smoke.amount = 34
+	smoke.lifetime = 1.8
+	smoke.one_shot = true
+	smoke.emitting = false
+	var motion := ParticleProcessMaterial.new()
+	motion.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	motion.emission_sphere_radius = 2.0
+	motion.direction = Vector3.UP
+	motion.spread = 45
+	motion.initial_velocity_min = 0.2
+	motion.initial_velocity_max = 1.5
+	motion.gravity = Vector3.ZERO
+	smoke.process_material = motion
+	var vapor := SphereMesh.new()
+	vapor.radius = 0.45
+	vapor.height = 0.9
+	var vapor_mat := Util.make_mat(Color(0.57, 0.63, 0.66, 0.21), false)
+	vapor_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	vapor.material = vapor_mat
+	smoke.draw_pass_1 = vapor
+	add_child(smoke)
+	smoke.finished.connect(smoke.queue_free)
+	smoke.emitting = true
+
+
+func _update_smoke(delta: float) -> void:
+	if _boss_cleared or _smoke_hazards.is_empty() or not is_instance_valid(player):
+		return
+	for i in range(_smoke_hazards.size() - 1, -1, -1):
+		var cloud := _smoke_hazards[i]
+		var previous := cloud.w
+		cloud.w -= delta
+		if cloud.w <= 0.0:
+			_smoke_hazards.remove_at(i)
+			continue
+		_smoke_hazards[i] = cloud
+		var offset := player.global_position - Vector3(cloud.x, cloud.y, cloud.z)
+		if floorf(previous / 0.65) != floorf(cloud.w / 0.65) and Vector2(offset.x, offset.z).length() < 2.55 and absf(offset.y) < 2.2:
+			player.take_damage(6.0, Vector3.ZERO)
+
+
+func _spawn_guards() -> void:
+	for x in [-4.0, 4.0]:
+		var guard = NormisScript.new()
+		guard.position = Vector3(x, 1.0, 71.5)
+		guard.label_text = "Ангел"
+		guard.base_color = _cfg.color
+		guard.accessory_scene = load("res://assets/models/routes/angel_wings.glb")
+		guard.chase_radius = 16.0
+		guard.hp = 4.0
+		guard.max_hp = 4.0
+		add_child(guard)
+
+
+func _heaven_damage(damage: float) -> float:
+	if not _boss_started:
+		return 0.0
+	var next_threshold: float = _boss.max_hp * (0.67 if _heaven_phase == 0 else 0.33)
+	if _heaven_phase < 2 and _boss.hp - damage <= next_threshold:
+		_heaven_phase += 1
+		if _heaven_phase == 2:
+			player.add_ult(100.0)
+			hud.show_message("Q — гном · F — удар", 3.0)
+			_spawn_guards.call_deferred()
+		return _boss.hp - next_threshold
+	if _heaven_phase == 2 and not player.is_gnome:
+		player.add_ult(12.0)
+		return 0.0
+	return damage
+
+
+func _gnome_strike() -> bool:
+	if _heaven_phase != 2 or _boss_cleared or not is_instance_valid(_boss):
+		return false
+	var offset := _boss.global_position - player.global_position
+	if Vector2(offset.x, offset.z).length() > 2.25 or absf(offset.y) > 2.0:
+		return false
+	_boss.take_hit(Vector3.ZERO, 3.0)
+	return true
 
 
 func _boss_defeated() -> void:
+	_boss_cleared = true
 	hud.hide_boss()
 	_gate.queue_free()
-	Game.add_bueno(10)
-	add_item(_cfg.reward, Vector3(0, 0.6, 69))
-	add_bueno(Vector3(0, 1.2, 69), true)
+	_arena_objective.hide()
+	_exit_objective.show()
+	var reward_y := _ground_y(69)
+	add_item(_cfg.reward, Vector3(0, reward_y + 0.6, 69))
+	add_bueno(Vector3(0, reward_y + 1.2, 69), true)
 
 
 func _finish_route(_p: Node) -> void:
-	if is_instance_valid(_gate) and not _gate.is_queued_for_deletion(): return
-	complete_level()
+	if not _boss_cleared or (route_id == "turan" and _lecture_index < LECTURE_Z.size()):
+		return
+	for prize: String in STAGE_PRIZES.get(route_id, []):
+		Game.give_item(prize)
+	complete_level("ИГРА ПРОЙДЕНА!" if route_id == "heaven" else "УРОВЕНЬ ПРОЙДЕН!")
+
+
+func _casino_prize(gamble: bool) -> void:
+	if _casino_claimed or not _boss_cleared or Game.completed.has(route_id):
+		return
+	_casino_claimed = true
+	var payout := randi_range(0, 1) * 10 if gamble else 4
+	Game.add_bueno(payout)
+	Game.save_game()
+	hud.show_message("+%d Bueno" % payout, 2.0)

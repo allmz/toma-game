@@ -11,7 +11,6 @@ const Radio = preload("res://scripts/audio/radio.gd")
 const UIStyle = preload("res://scripts/ui/ui_style.gd")
 const FancyBar = preload("res://scripts/ui/fancy_bar.gd")
 
-const LAPS := 3
 ## Машины (Tripo, без логотипов): у Томы — спорткар цвета Тиффани, у таксистов — то, на чём
 ## реально бомбят в Алматы: бюджетный седан, малолитражка, бизнес-седан, компактный седан.
 ## [путь, настоящая длина в метрах]
@@ -26,6 +25,8 @@ const RIVAL_CARS := {"Ерлан": TAXI_BUDGET, "Болат": TAXI_MINI, "Сер
 const TRAFFIC_CARS := [CROSSOVER, TAXI_COMPACT, TAXI_MINI, CROSSOVER, TAXI_MIDSIZE, TAXI_BUDGET, CROSSOVER]
 const ROAD_W := 14.0
 var race_id := "race_alfarabi"
+var race_title := "Аль-Фараби"
+var lap_count := 3
 
 var track: Curve3D
 var track_len := 1.0
@@ -137,7 +138,7 @@ void sky() {
 func _track_points() -> Array:
 	# прямоугольник со скруглениями ~ 240 × 120 м + шикана на обратной прямой
 	return [
-		Vector3(0, 0, 0), Vector3(0, 0, -60), Vector3(0, 0, -110),
+		Vector3(0, 0, -28), Vector3(0, 0, -60), Vector3(0, 0, -110),
 		Vector3(15, 0, -135), Vector3(45, 0, -145), Vector3(75, 0, -135),
 		Vector3(90, 0, -110), Vector3(90, 0, -70), Vector3(100, 0, -50), Vector3(90, 0, -30),
 		Vector3(90, 0, 10), Vector3(75, 0, 35), Vector3(45, 0, 45), Vector3(12, 0, 42), Vector3(0, 0, 25),
@@ -352,10 +353,6 @@ func _spawn_cars() -> void:
 		{"name": "Дамир", "ai": true, "color": Color(1.0, 0.8, 0.2), "speed": 31.5},
 		{"name": "Ахмед «Шумахер»", "ai": true, "color": Color(1.0, 0.65, 0.1), "speed": 32.8},
 	]
-	var p0 := track.sample_baked(0.0)
-	var t := track.sample_baked(2.0) - p0
-	var yaw := atan2(-t.x, -t.z)
-	var right := Vector3(-t.normalized().z, 0, t.normalized().x)
 	# Тома стартует последней — придётся обгонять всех
 	var order := [1, 2, 3, 4, 5, 0]
 	for slot in order.size():
@@ -375,8 +372,12 @@ func _spawn_cars() -> void:
 		var col := -3.0 if slot % 2 == 0 else 3.0
 		car.lane = col
 		car.target_lane = col
-		car.position = p0 + right * col - t.normalized() * (6.0 + slot * 6.5) + Vector3(0, 0.6, 0)
-		car.rotation.y = yaw
+		var offset := track_len - (6.0 + slot * 6.5)
+		var grid := track.sample_baked(offset)
+		var tangent := (track.sample_baked(offset + 1.0) - grid).normalized()
+		var right := Vector3(-tangent.z, 0, tangent.x)
+		car.position = grid + right * col + Vector3(0, 0.6, 0)
+		car.rotation.y = atan2(-tangent.x, -tangent.z)
 		add_child(car)
 		cars.append(car)
 		if not s.ai:
@@ -477,7 +478,7 @@ func _build_hud() -> void:
 	hint.offset_left = 24
 	hint.offset_top = -36
 	layer.add_child(hint)
-	_lbl_msg.text = "Ночная гонка: 3 круга против пятерых таксистов. Стартуешь последней!"
+	_lbl_msg.text = "%s · %d круга" % [race_title, lap_count]
 
 	var rpanel := PanelContainer.new()
 	var sb := UIStyle.box(Color(0.06, 0.05, 0.12, 0.8), 16, UIStyle.INK, 3, 4)
@@ -575,7 +576,7 @@ func _physics_process(delta: float) -> void:
 			_race_time += delta
 			_rubber_band()
 			for c in cars:
-				if not c.finished and c.progress >= LAPS * track_len:
+				if not c.finished and c.progress >= lap_count * track_len:
 					c.finished = true
 					c.finish_time = _race_time
 					_finish_order.append(c)
@@ -642,11 +643,11 @@ func _position_of(car: Node) -> int:
 func _update_hud() -> void:
 	if player_car == null:
 		return
-	var lap := clampi(int(floor(player_car.progress / track_len)) + 1, 1, LAPS)
+	var lap := clampi(int(floor(player_car.progress / track_len)) + 1, 1, lap_count)
 	var pos := _position_of(player_car)
 	_place_lbl.text = "%d/%d" % [pos, cars.size()]
 	_place_lbl.label_settings.font_color = UIStyle.YELLOW if pos == 1 else UIStyle.CREAM
-	_lap_lbl.text = "КРУГ %d/%d" % [lap, LAPS]
+	_lap_lbl.text = "КРУГ %d/%d" % [lap, lap_count]
 	_time_lbl.text = "%d:%04.1f" % [int(_race_time) / 60, fmod(_race_time, 60.0)]
 	_speed_lbl.text = str(int(absf(player_car.speed) * 3.6))
 	_nitro_bar.value = player_car.nitro
@@ -661,18 +662,23 @@ func _on_now_playing(text: String) -> void:
 func _on_player_finished() -> void:
 	_state = "done"
 	var place := _finish_order.find(player_car) + 1
+	Game.complete_level(race_id)
 	if place == 1:
 		_lbl_big.text = "ПОБЕДА!"
-		_lbl_msg.text = "Таксисты в шоке. +20 Bueno"
-		Game.add_bueno(20)
-		Game.add_golden("%s:0" % race_id)
-		Game.complete_level(race_id)
-		await get_tree().create_timer(4.0).timeout
-		Game.set_meta("open_map", true)
-		Game.go_to_menu()
+		if Game.add_golden("%s:0" % race_id):
+			Game.add_bueno(20)
+			Game.save_game()
+			_lbl_msg.text = "+20 Bueno"
 	else:
 		_lbl_big.text = "%d МЕСТО" % place
-		_lbl_msg.text = "Надо прийти первой. Esc → «Заново»"
+		_lbl_msg.text = "Гонка пройдена"
+	await get_tree().create_timer(4.0).timeout
+	_continue_after_race()
+
+
+func _continue_after_race() -> void:
+	Game.set_meta("open_map", true)
+	Game.go_to_menu()
 
 
 # ---------------------------------------------------------------- камера

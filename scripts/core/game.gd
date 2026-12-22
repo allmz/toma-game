@@ -4,6 +4,7 @@ extends Node
 
 const SAVE_PATH := "user://save.json"
 const MENU_SCENE := "res://scenes/menu.tscn"
+const MEDEU_RACE_SCENE := "res://scenes/race_03_medeu.tscn"
 
 ## Все 14 локаций из GDD. Обычные уровни освещены днём, гонки идут ночью.
 const LEVELS := [
@@ -23,8 +24,9 @@ const LEVELS := [
 	{"id": "heaven", "num": 14, "title": "Небеса (сон)", "act": "День", "scene": "res://scenes/level_14_heaven.tscn"},
 ]
 
-## Пока идёт разработка — все готовые уровни открыты.
-const DEV_UNLOCK_ALL := true
+## Режим тренировки позволяет запускать любую сцену без прохождения кампании.
+var practice_mode := "--practice" in OS.get_cmdline_user_args()
+var persist_progress := true
 
 var bueno := 0
 var golden := {}           # "level_id:index" -> true
@@ -44,6 +46,14 @@ const ITEMS := {
 	"bolts": {"name": "Болты", "type": "material", "desc": "Из гаражей. Пригодятся."},
 	"pipe_part": {"name": "Кусок трубы", "type": "material", "desc": "От батареи. Тяжёлый."},
 	"seeds": {"name": "Семки", "type": "food", "desc": "Отжаты у пацанов. Съесть: +25 HP."},
+	"sweatshirt": {"name": "Свитшот", "type": "gear", "desc": "Снижает входящий урон на 5%."},
+	"gold_chain": {"name": "Золотая цепь", "type": "gear", "desc": "Снижает входящий урон ещё на 5%."},
+	"student_id": {"name": "Студенческий билет", "type": "quest", "desc": "Награда за три пары в Turan University."},
+	"earbuds": {"name": "Наушники", "type": "gear", "desc": "Ускоряют ходьбу и бег на 5%."},
+	"pointer": {"name": "Указка", "type": "weapon", "desc": "Урон +1. Длинный замах."},
+	"nunchaku": {"name": "Нунчаки", "type": "weapon", "desc": "Урон +2. Быстрые комбо."},
+	"basketball": {"name": "Баскетбольный мяч", "type": "weapon", "desc": "Бросок по направлению камеры. Урон 3."},
+	"microphone": {"name": "Микрофон", "type": "weapon", "desc": "Урон +3. Быстрый удар с короткой дистанции."},
 }
 
 ## Рецепты крафта: результат -> что нужно
@@ -58,6 +68,9 @@ const WEAPONS := {
 	"stick": {"dmg": 1, "reach": 1.25, "speed": 1.0},
 	"nail_stick": {"dmg": 2, "reach": 1.3, "speed": 1.0},
 	"pipe": {"dmg": 3, "reach": 1.35, "speed": 1.2},
+	"pointer": {"dmg": 1, "reach": 1.55, "speed": 1.0},
+	"nunchaku": {"dmg": 2, "reach": 1.2, "speed": 0.80},
+	"microphone": {"dmg": 3, "reach": 1.16, "speed": 0.90},
 }
 
 signal items_changed
@@ -232,7 +245,7 @@ func is_unlocked(id: String) -> bool:
 	var info := level_info(id)
 	if info.is_empty() or info.scene == "":
 		return false
-	if DEV_UNLOCK_ALL:
+	if practice_mode or completed.has(id):
 		return true
 	if info.num == 1:
 		return true
@@ -244,9 +257,12 @@ func is_unlocked(id: String) -> bool:
 
 func start_level(id: String) -> void:
 	var info := level_info(id)
-	if info.is_empty() or info.scene == "":
+	if not is_unlocked(id):
 		return
 	current_level = id
+	if id == "medeu" and not completed.has("race_medeu") and not completed.has(id):
+		go_to(MEDEU_RACE_SCENE)
+		return
 	go_to(info.scene)
 
 
@@ -262,6 +278,8 @@ func go_to_menu() -> void:
 
 func complete_level(id: String) -> void:
 	completed[id] = true
+	if id == "apartment":
+		give_item("sweatshirt")
 	save_game()
 
 
@@ -334,6 +352,8 @@ func craft(id: String) -> bool:
 
 
 func save_game() -> void:
+	if not persist_progress:
+		return
 	var data := {
 		"bueno": bueno, "golden": golden, "completed": completed,
 		"weapon": weapon, "items": items,

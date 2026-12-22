@@ -6,10 +6,12 @@ var fails := 0
 
 
 func _ready() -> void:
+	Game.persist_progress = false
+	Game.reset_progress()
 	var toma := RiggedCharacter.new("toma")
 	add_child(toma)
 	await _frames(3)
-	for clip in ["roll", "crouch_idle", "crouch_walk"]:
+	for clip in ["roll", "crouch_idle", "crouch_walk", "samba"]:
 		_check("toma " + clip, toma.has_anim(clip))
 	toma.queue_free()
 	await _frames(2)
@@ -37,9 +39,26 @@ func _ready() -> void:
 				lvl._lecture_time = 3.49
 				await _frames(3)
 			_check("turan lectures complete", lvl._lecture_index == 3 and not is_instance_valid(lvl._lecture_gate))
+		if id == "heaven":
+			lvl._start_boss(lvl.player)
+			lvl._boss.take_hit(Vector3.ZERO, 100.0)
+			lvl._boss.take_hit(Vector3.ZERO, 100.0)
+			var last_phase_hp: float = lvl._boss.hp
+			lvl._boss.take_hit(Vector3.ZERO, 100.0)
+			_check("heaven final phase requires gnome", lvl._heaven_phase == 2 and lvl._boss.hp == last_phase_hp)
+			lvl.player._toggle_gnome()
+			_check("heaven gnome available", lvl.player.is_gnome)
+			lvl.player.global_position = lvl._boss.global_position + Vector3(0, -0.5, -1.2)
+			lvl.player.attack()
+			_check("heaven gnome attack works", lvl._boss.hp < last_phase_hp)
 		lvl._boss.take_hit(Vector3.ZERO, 100.0)
 		await _frames(3)
 		_check(id + " gate opens", not is_instance_valid(lvl._gate))
+		lvl.player.global_position = Vector3(0, lvl._ground_y(91) + 1.0, 91)
+		await _frames(4)
+		_check(id + " exit completes stage", Game.completed.has(id))
+		if id == "basketball":
+			_check("basketball becomes available in inventory", Game.item_count("basketball") == 1)
 		lvl.queue_free()
 		await _frames(3)
 	var race: PackedScene = load(Game.level_info("race_koktobe").scene)
@@ -51,6 +70,18 @@ func _ready() -> void:
 		_check("koktobe track", lvl.track_len > 100.0)
 		_check("koktobe cars", lvl.cars.size() == 6)
 		lvl.queue_free()
+		await _frames(3)
+	var court = load(Game.level_info("basketball").scene).instantiate()
+	add_child(court)
+	await _frames(15)
+	var health: float = court._boss.hp
+	court.player.global_position = Vector3(0, 0.85, 63)
+	court.player.cam_yaw = PI
+	court.player.set_weapon("basketball")
+	court.player.attack()
+	await _frames(30)
+	_check("equipped basketball damages boss at range", court._boss.hp < health)
+	court.queue_free()
 	print("FAILS=", fails)
 	get_tree().quit(fails)
 

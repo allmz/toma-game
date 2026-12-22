@@ -176,7 +176,7 @@ func _setup_anims() -> void:
 			short = "crouch_idle"
 		elif low.contains("crouch walk") or low.contains("crouching walk") or low.contains("crouching forward walk"):
 			short = "crouch_walk"
-		elif low.contains("brazilian samba"):
+		elif low.contains("brazilian samba") or low.begins_with("samba "):
 			short = "samba"
 		elif low.contains("squat"):
 			short = "squat"

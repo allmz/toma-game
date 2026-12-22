@@ -25,22 +25,20 @@ func load_level(path: String) -> void:
 	await frames(30)
 
 func _ready() -> void:
-	var had_save := FileAccess.file_exists(Game.SAVE_PATH)
-	var saved_bytes := FileAccess.get_file_as_bytes(Game.SAVE_PATH) if had_save else PackedByteArray()
+	Game.persist_progress = false
 	Game.reset_progress()
 	var which := OS.get_cmdline_user_args()
 	if which.is_empty() or "apartment" in which: await test_apartment()
 	if which.is_empty() or "yard" in which: await test_yard()
 	if which.is_empty() or "race" in which: await test_race()
+	if which.is_empty() or "koktobe" in which: await test_race("race_koktobe")
+	if which.is_empty() or "medeu" in which: await test_race("race_medeu")
 	if which.is_empty() or "combat" in which: await test_combat()
 	if which.is_empty() or "menu" in which: await test_menu()
+	if is_instance_valid(lvl):
+		lvl.queue_free()
+		await frames(12)
 	print("FAILS=", fails)
-	if had_save:
-		var save_file := FileAccess.open(Game.SAVE_PATH, FileAccess.WRITE)
-		if save_file:
-			save_file.store_buffer(saved_bytes)
-	else:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.SAVE_PATH))
 	get_tree().quit(fails)
 
 func test_apartment() -> void:
@@ -168,9 +166,9 @@ func test_yard() -> void:
 	p.global_position = Vector3(0, 1.2, 146.0); await frames(10)
 	check("yard completed", Game.completed.has("yard"))
 
-func test_race() -> void:
-	print("--- race")
-	await load_level("res://scenes/race_01_alfarabi.tscn")
+func test_race(id := "race_alfarabi") -> void:
+	print("--- ", id)
+	await load_level(Game.MEDEU_RACE_SCENE if id == "race_medeu" else Game.level_info(id).scene)
 	var pc = lvl.player_car
 	await frames(240)
 	check("countdown over", lvl._state == "race", lvl._state)
@@ -183,6 +181,7 @@ func test_race() -> void:
 	while lvl._state == "race" and t < 60*120:
 		await frames(60); t += 60
 	check("race finished", lvl._state == "done", "t=%d order=%s" % [t, lvl._finish_order.map(func(c): return c.driver_name)])
+	check("finish unlocks the next stage", Game.completed.has(id))
 	var bots_progress = lvl.cars.filter(func(c): return c.is_ai).map(func(c): return int(c.progress))
 	print("track_len=", int(lvl.track_len), " bots=", bots_progress, " time=", lvl._race_time)
 	check("bots drove >1 lap", bots_progress.min() > lvl.track_len, bots_progress)
@@ -226,6 +225,7 @@ func test_combat() -> void:
 	p.super_meter = 100.0
 	p.try_super()
 	check("dance started", p.dancing)
+	check("super uses samba", p.model._locked == "samba")
 	await frames(400)
 	check("dance finished", not p.dancing and p.controls_enabled)
 	check("dance dealt 20% max hp", is_equal_approx(e.hp, 8.0), e.hp)
@@ -249,4 +249,9 @@ func test_menu() -> void:
 	var enabled := 0
 	for b in lvl._list.get_children():
 		if b is Button and not b.disabled: enabled += 1
-	check("phone shows playable levels", enabled == Game.LEVELS.size(), enabled)
+	var unlocked := Game.LEVELS.filter(func(level: Dictionary) -> bool: return Game.is_unlocked(level.id))
+	check("phone shows unlocked levels", enabled == unlocked.size(), enabled)
+	Game.reset_progress()
+	check("campaign opens at apartment", Game.is_unlocked("apartment") and not Game.is_unlocked("yard"))
+	Game.complete_level("apartment")
+	check("campaign unlocks next stage", Game.is_unlocked("yard") and not Game.is_unlocked("loans"))

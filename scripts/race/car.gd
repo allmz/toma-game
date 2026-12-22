@@ -49,7 +49,7 @@ func _ready() -> void:
 	rotation = Vector3.ZERO
 	var cs := CollisionShape3D.new()
 	var sh := BoxShape3D.new()
-	sh.size = Vector3(1.9, 0.9, 4.4)
+	sh.size = Vector3(1.9, 0.9, model_length)
 	cs.shape = sh
 	cs.position = Vector3(0, 0.45, 0)
 	add_child(cs)

@@ -132,7 +132,7 @@ func _ready() -> void:
 	(_main_box.get_child(0) as Control).grab_focus()
 
 	_music = AudioStreamPlayer.new()
-	if ResourceLoader.exists("res://assets/music/track_02.ogg"):
+	if DisplayServer.get_name() != "headless" and ResourceLoader.exists("res://assets/music/track_02.ogg"):
 		_music.stream = load("res://assets/music/track_02.ogg")
 		_music.volume_db = -14.0
 		add_child(_music)

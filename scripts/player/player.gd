@@ -10,6 +10,7 @@ const RiggedCharacter = preload("res://scripts/characters/rigged_character.gd")
 const HitFx = preload("res://scripts/objects/hit_fx.gd")
 const HealFx = preload("res://scripts/objects/heal_fx.gd")
 const SuperDance = preload("res://scripts/player/super_dance.gd")
+const BasketballShot = preload("res://scripts/objects/basketball_shot.gd")
 
 const WALK_SPEED := 5.8
 const SPRINT_SPEED := 8.8
@@ -291,6 +292,8 @@ func _process_move(delta: float) -> void:
 		target_speed = CROUCH_SPEED
 	elif controls_enabled and Input.is_action_pressed("sprint"):
 		target_speed = SPRINT_SPEED
+	if not is_gnome and not crouching and Game.item_count("earbuds") > 0:
+		target_speed *= 1.05
 
 	if on_floor:
 		_coyote = COYOTE_TIME
@@ -393,8 +396,19 @@ func _end_grind(v: Vector3) -> void:
 
 # ---------------------------------------------------------------- бой
 
+var gnome_attack: Callable
+
+
 func attack() -> void:
-	if is_gnome or dancing or _attack_cd > 0.0:
+	if dancing or _attack_cd > 0.0:
+		return
+	if is_gnome:
+		if gnome_attack.is_valid() and gnome_attack.call():
+			model.punch(0)
+			_attack_cd = 0.34
+		return
+	if Game.weapon == "basketball":
+		_throw_basketball()
 		return
 	var dmg: int = COMBO_DAMAGE[_combo_index]
 	var finisher := _combo_index == 2
@@ -418,6 +432,18 @@ func attack() -> void:
 		var fwd := -_body.global_transform.basis.z
 		velocity.x += fwd.x * 2.5
 		velocity.z += fwd.z * 2.5
+
+
+func _throw_basketball() -> void:
+	_attack_cd = 0.55
+	_attack_t = 0.2
+	var ball := BasketballShot.new()
+	ball.shooter = self
+	ball.direction = Basis(Vector3.UP, cam_yaw) * Vector3.FORWARD
+	_body.rotation.y = cam_yaw
+	model.punch(0)
+	get_parent().add_child(ball)
+	ball.global_position = global_position + Vector3.UP * 0.23
 
 
 func _aim_at_nearest_enemy() -> void:
@@ -487,7 +513,8 @@ func take_damage(amount: float, from_dir: Vector3) -> void:
 		return
 	add_super(3.0)
 	_hurt_cd = 0.8
-	hp -= amount
+	var armor := 0.05 * (int(Game.item_count("sweatshirt") > 0) + int(Game.item_count("gold_chain") > 0))
+	hp -= amount * (1.0 - armor)
 	model.flash_hurt()
 	if grinding:
 		_end_grind(Vector3.ZERO)
