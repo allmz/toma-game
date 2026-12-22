@@ -24,7 +24,8 @@ const HEIGHTS := {"toma": 1.80, "amina": 1.75, "aruzhan": 1.75, "symbat": 1.75, 
 
 ## Анимации, которые крутятся по кругу.
 const LOOPING := ["idle", "walk", "run", "standing_relax", "swagger", "fold_arms", "dribble",
-	"dance_01", "dance_02", "dance_03", "dance_04", "sing_01", "sing_02", "flee_01", "cheer", "squat"]
+	"dance_01", "dance_02", "dance_03", "dance_04", "sing_01", "sing_02", "flee_01", "cheer", "squat",
+	"crouch_idle", "crouch_walk", "samba"]
 
 ## Какой кусок клипа играть (доли длины) — сам удар без долгого замаха/отхода.
 const CLIP_WINDOWS := {
@@ -169,7 +170,15 @@ func _setup_anims() -> void:
 		short = re.sub(short.get_slice(".", 0), "")
 		# AI-анимации Tripo называются текстом промпта — даём им короткие имена
 		var low := short.to_lower()
-		if low.contains("squat"):
+		if low.contains("dodge roll"):
+			short = "roll"
+		elif low.contains("crouch idle") or low.contains("crouching idle"):
+			short = "crouch_idle"
+		elif low.contains("crouch walk") or low.contains("crouching walk") or low.contains("crouching forward walk"):
+			short = "crouch_walk"
+		elif low.contains("brazilian samba"):
+			short = "samba"
+		elif low.contains("squat"):
 			short = "squat"
 		elif low.contains("slipper") or low.contains("throw"):
 			short = "throw"

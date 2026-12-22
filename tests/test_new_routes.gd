@@ -1,10 +1,18 @@
 extends Node
 ## Проверка загрузки новых маршрутов и открытия выхода после победы.
+const RiggedCharacter = preload("res://scripts/characters/rigged_character.gd")
 
 var fails := 0
 
 
 func _ready() -> void:
+	var toma := RiggedCharacter.new("toma")
+	add_child(toma)
+	await _frames(3)
+	for clip in ["roll", "crouch_idle", "crouch_walk"]:
+		_check("toma " + clip, toma.has_anim(clip))
+	toma.queue_free()
+	await _frames(2)
 	for id in ["loans", "turan", "mall", "pc_club", "basketball", "casino", "karaoke", "concert", "medeu", "heaven"]:
 		var scene: PackedScene = load(Game.level_info(id).scene)
 		_check(id + " scene", scene != null)
