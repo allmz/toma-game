@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bhfb8xgpt27ro"
-path="res://.godot/imported/symbat_tripo_image_6cfcfb34-e68b-46ee-ad16-d10c30a942f4_0_0.jpg-48651a34cabdc58c18cd5a81fdeb9cda.ctex"
+path.s3tc="res://.godot/imported/symbat_tripo_image_6cfcfb34-e68b-46ee-ad16-d10c30a942f4_0_0.jpg-48651a34cabdc58c18cd5a81fdeb9cda.s3tc.ctex"
+path.etc2="res://.godot/imported/symbat_tripo_image_6cfcfb34-e68b-46ee-ad16-d10c30a942f4_0_0.jpg-48651a34cabdc58c18cd5a81fdeb9cda.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ce7a2bf2ff0ba93c01aad7a083fd37e6"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/symbat_tripo_image_6cfcfb34-e68b-46ee-ad16-d10c30a942f4_0_0.jpg"
-dest_files=["res://.godot/imported/symbat_tripo_image_6cfcfb34-e68b-46ee-ad16-d10c30a942f4_0_0.jpg-48651a34cabdc58c18cd5a81fdeb9cda.ctex"]
+dest_files=["res://.godot/imported/symbat_tripo_image_6cfcfb34-e68b-46ee-ad16-d10c30a942f4_0_0.jpg-48651a34cabdc58c18cd5a81fdeb9cda.s3tc.ctex", "res://.godot/imported/symbat_tripo_image_6cfcfb34-e68b-46ee-ad16-d10c30a942f4_0_0.jpg-48651a34cabdc58c18cd5a81fdeb9cda.etc2.ctex"]
 
 [params]
 

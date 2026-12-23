@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d0sfikxgtuk75"
-path="res://.godot/imported/metro_tiles_albedo.png-9b80b0321a603a992c557902eb182491.ctex"
+path.s3tc="res://.godot/imported/metro_tiles_albedo.png-9b80b0321a603a992c557902eb182491.s3tc.ctex"
+path.etc2="res://.godot/imported/metro_tiles_albedo.png-9b80b0321a603a992c557902eb182491.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/v2/metro_tiles_albedo.png"
-dest_files=["res://.godot/imported/metro_tiles_albedo.png-9b80b0321a603a992c557902eb182491.ctex"]
+dest_files=["res://.godot/imported/metro_tiles_albedo.png-9b80b0321a603a992c557902eb182491.s3tc.ctex", "res://.godot/imported/metro_tiles_albedo.png-9b80b0321a603a992c557902eb182491.etc2.ctex"]
 
 [params]
 

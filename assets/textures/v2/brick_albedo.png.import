@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://btt5aulwnyra0"
-path="res://.godot/imported/brick_albedo.png-d52770497c71c88cee75e7eb2ba1582d.ctex"
+path.s3tc="res://.godot/imported/brick_albedo.png-d52770497c71c88cee75e7eb2ba1582d.s3tc.ctex"
+path.etc2="res://.godot/imported/brick_albedo.png-d52770497c71c88cee75e7eb2ba1582d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/v2/brick_albedo.png"
-dest_files=["res://.godot/imported/brick_albedo.png-d52770497c71c88cee75e7eb2ba1582d.ctex"]
+dest_files=["res://.godot/imported/brick_albedo.png-d52770497c71c88cee75e7eb2ba1582d.s3tc.ctex", "res://.godot/imported/brick_albedo.png-d52770497c71c88cee75e7eb2ba1582d.etc2.ctex"]
 
 [params]
 

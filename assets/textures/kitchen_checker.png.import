@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://okubtq55ui3c"
-path="res://.godot/imported/kitchen_checker.png-8beb1d73162abac10e1ce8ddfd9c399e.ctex"
+path.s3tc="res://.godot/imported/kitchen_checker.png-8beb1d73162abac10e1ce8ddfd9c399e.s3tc.ctex"
+path.etc2="res://.godot/imported/kitchen_checker.png-8beb1d73162abac10e1ce8ddfd9c399e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/kitchen_checker.png"
-dest_files=["res://.godot/imported/kitchen_checker.png-8beb1d73162abac10e1ce8ddfd9c399e.ctex"]
+dest_files=["res://.godot/imported/kitchen_checker.png-8beb1d73162abac10e1ce8ddfd9c399e.s3tc.ctex", "res://.godot/imported/kitchen_checker.png-8beb1d73162abac10e1ce8ddfd9c399e.etc2.ctex"]
 
 [params]
 

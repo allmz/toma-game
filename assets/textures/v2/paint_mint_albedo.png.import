@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://tvqu4y2ggokg"
-path="res://.godot/imported/paint_mint_albedo.png-000d9f6a66336a4fc47644c5ea0fe1f9.ctex"
+path.s3tc="res://.godot/imported/paint_mint_albedo.png-000d9f6a66336a4fc47644c5ea0fe1f9.s3tc.ctex"
+path.etc2="res://.godot/imported/paint_mint_albedo.png-000d9f6a66336a4fc47644c5ea0fe1f9.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/v2/paint_mint_albedo.png"
-dest_files=["res://.godot/imported/paint_mint_albedo.png-000d9f6a66336a4fc47644c5ea0fe1f9.ctex"]
+dest_files=["res://.godot/imported/paint_mint_albedo.png-000d9f6a66336a4fc47644c5ea0fe1f9.s3tc.ctex", "res://.godot/imported/paint_mint_albedo.png-000d9f6a66336a4fc47644c5ea0fe1f9.etc2.ctex"]
 
 [params]
 

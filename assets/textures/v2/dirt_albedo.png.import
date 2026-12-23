@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://wu7rvatqw3s0"
-path="res://.godot/imported/dirt_albedo.png-f8bbbfa4b3ec802d9f6666fe9f7c78b4.ctex"
+path.s3tc="res://.godot/imported/dirt_albedo.png-f8bbbfa4b3ec802d9f6666fe9f7c78b4.s3tc.ctex"
+path.etc2="res://.godot/imported/dirt_albedo.png-f8bbbfa4b3ec802d9f6666fe9f7c78b4.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/v2/dirt_albedo.png"
-dest_files=["res://.godot/imported/dirt_albedo.png-f8bbbfa4b3ec802d9f6666fe9f7c78b4.ctex"]
+dest_files=["res://.godot/imported/dirt_albedo.png-f8bbbfa4b3ec802d9f6666fe9f7c78b4.s3tc.ctex", "res://.godot/imported/dirt_albedo.png-f8bbbfa4b3ec802d9f6666fe9f7c78b4.etc2.ctex"]
 
 [params]
 

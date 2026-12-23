@@ -2,6 +2,8 @@ extends Node3D
 ## Базовый класс уровня: окружение, Тома, HUD, пауза и хелперы для сборки уровня из плейсхолдеров.
 ## Уровень наследует этот скрипт и переопределяет build().
 
+const StageAudio = preload("res://scripts/audio/stage_audio.gd")
+const Campaign = preload("res://scripts/story/campaign.gd")
 const Util = preload("res://scripts/core/util.gd")
 const Life = preload("res://scripts/core/life_kit.gd")
 const PlayerScript = preload("res://scripts/player/player.gd")
@@ -24,6 +26,8 @@ var map_rect := Rect2()          # область для мини-карты (x,
 var map_height := 60.0           # высота камеры снимка карты (в помещениях — ниже потолка)
 var hud: CanvasLayer
 var completed := false
+var story: CanvasLayer
+var stage_audio: Node
 
 var _movers: Array = []
 var _time := 0.0
@@ -37,6 +41,11 @@ func _ready() -> void:
 	_setup_environment()
 	hud = HudScript.new()
 	add_child(hud)
+	stage_audio = StageAudio.new()
+	add_child(stage_audio)
+	stage_audio.start(level_id)
+	hud.boss_started.connect(stage_audio.start_combat)
+	hud.boss_ended.connect(stage_audio.stop_combat)
 	add_child(PauseScript.new())
 	build()
 	_flush_instances()
@@ -47,6 +56,10 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	hud.show_big(level_title, 2.0)
 	after_spawn()
+	if Campaign.enabled():
+		story = Campaign.new()
+		add_child(story)
+		play_opening.call_deferred()
 
 
 ## Переопредели: собрать геометрию уровня.
@@ -85,12 +98,24 @@ func complete_level(text := "УРОВЕНЬ ПРОЙДЕН!") -> void:
 	if completed:
 		return
 	completed = true
-	Game.complete_level(level_id)
-	hud.show_big(text, 3.0)
 	player.controls_enabled = false
-	await get_tree().create_timer(3.0).timeout
-	Game.set_meta("open_map", true)
-	Game.go_to_menu()
+	if story:
+		await play_ending()
+	Game.complete_level(level_id)
+	if story and level_id in ["medeu", "heaven"]:
+		Game.continue_campaign(level_id, true)
+		return
+	hud.show_big(text, 3.0)
+	await get_tree().create_timer(3.0, false).timeout
+	Game.continue_campaign(level_id, story != null)
+
+
+func play_opening() -> void:
+	await story.play(level_id + ".open")
+
+
+func play_ending() -> void:
+	await story.play(level_id + ".end")
 
 
 # ================================================================ окружение

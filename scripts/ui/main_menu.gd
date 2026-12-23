@@ -131,10 +131,11 @@ func _ready() -> void:
 	_logo.create_tween().set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT).tween_property(_logo, "scale", Vector2.ONE, 0.9)
 	(_main_box.get_child(0) as Control).grab_focus()
 
-	_music = AudioStreamPlayer.new()
-	if DisplayServer.get_name() != "headless" and ResourceLoader.exists("res://assets/music/track_02.ogg"):
-		_music.stream = load("res://assets/music/track_02.ogg")
-		_music.volume_db = -14.0
+	if DisplayServer.get_name() != "headless":
+		var track: Dictionary = preload("res://scripts/audio/playlist.gd").draw()
+		_music = AudioStreamPlayer.new()
+		_music.stream = load(track.path)
+		_music.volume_db = float(track.gain) - 13.0
 		add_child(_music)
 		_music.play()
 

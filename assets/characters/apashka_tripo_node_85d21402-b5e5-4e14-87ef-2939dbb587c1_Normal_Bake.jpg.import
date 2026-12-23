@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cxp80wa03h337"
-path="res://.godot/imported/apashka_tripo_node_85d21402-b5e5-4e14-87ef-2939dbb587c1_Normal_Bake.jpg-d913dc2869cce201aa4c1f0ddf1849a4.ctex"
+path.s3tc="res://.godot/imported/apashka_tripo_node_85d21402-b5e5-4e14-87ef-2939dbb587c1_Normal_Bake.jpg-d913dc2869cce201aa4c1f0ddf1849a4.s3tc.ctex"
+path.etc2="res://.godot/imported/apashka_tripo_node_85d21402-b5e5-4e14-87ef-2939dbb587c1_Normal_Bake.jpg-d913dc2869cce201aa4c1f0ddf1849a4.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "4a22094930c0133d33bacaf5b19456cd"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/apashka_tripo_node_85d21402-b5e5-4e14-87ef-2939dbb587c1_Normal_Bake.jpg"
-dest_files=["res://.godot/imported/apashka_tripo_node_85d21402-b5e5-4e14-87ef-2939dbb587c1_Normal_Bake.jpg-d913dc2869cce201aa4c1f0ddf1849a4.ctex"]
+dest_files=["res://.godot/imported/apashka_tripo_node_85d21402-b5e5-4e14-87ef-2939dbb587c1_Normal_Bake.jpg-d913dc2869cce201aa4c1f0ddf1849a4.s3tc.ctex", "res://.godot/imported/apashka_tripo_node_85d21402-b5e5-4e14-87ef-2939dbb587c1_Normal_Bake.jpg-d913dc2869cce201aa4c1f0ddf1849a4.etc2.ctex"]
 
 [params]
 

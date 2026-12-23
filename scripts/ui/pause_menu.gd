@@ -25,7 +25,8 @@ func _ready() -> void:
 	box.offset_left = -230
 	box.offset_right = 230
 	box.offset_top = -260
-	box.offset_bottom = 260
+	box.offset_bottom = 310
+	box.offset_top = -310
 	box.add_theme_constant_override("separation", 16)
 	_root.add_child(box)
 
@@ -40,6 +41,19 @@ func _ready() -> void:
 		box.add_child(b)
 		i += 1
 	_first = box.get_child(1)
+	var camera_label := UIStyle.label("Чувствительность камеры · %d%%" % roundi(Game.camera_sensitivity * 100), 18, UIStyle.CREAM, 700, "Rubik")
+	camera_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(camera_label)
+	var sensitivity := HSlider.new()
+	sensitivity.min_value = 0.30
+	sensitivity.max_value = 1.30
+	sensitivity.step = 0.05
+	sensitivity.value = Game.camera_sensitivity
+	sensitivity.value_changed.connect(func(value: float) -> void:
+		Game.camera_sensitivity = value
+		camera_label.text = "Чувствительность камеры · %d%%" % roundi(value * 100)
+		Game._save_settings())
+	box.add_child(sensitivity)
 	var tip := UIStyle.label("F9 — качество графики   F3 — FPS", 16, Color(1, 1, 1, 0.6), 500, "Rubik")
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(tip)

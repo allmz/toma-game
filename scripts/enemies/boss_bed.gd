@@ -109,7 +109,7 @@ func _collect_meshes(n: Node, out: Array) -> void:
 		_collect_meshes(c, out)
 
 
-func wake_up() -> void:
+func wake_up(show_intro := true) -> void:
 	if state != State.SLEEP:
 		return
 	_player = get_tree().get_first_node_in_group("player")
@@ -119,7 +119,8 @@ func wake_up() -> void:
 	tw.tween_property(_visual, "scale", Vector3.ONE * GROW, 1.2)
 	_apply_size(GROW)
 	_set_state(State.INTRO)
-	said.emit("КРОВАТЬ: Ещё пять минуточек... Никуда ты не пойдёшь!")
+	if show_intro:
+		said.emit("КРОВАТЬ: Ещё пять минуточек... Никуда ты не пойдёшь!")
 
 
 func _angry() -> bool:
@@ -293,6 +294,6 @@ func _die() -> void:
 	_mouth.visible = false
 	var tw := create_tween()
 	tw.tween_property(_visual, "scale", Vector3(1.0, 0.45, 1.0), 0.6)
-	_apply_size(1.0)
+	_cs.set_deferred("disabled", true)
 	said.emit("Кровать повержена. Тома встала с кровати!")
 	defeated.emit()

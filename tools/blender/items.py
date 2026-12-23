@@ -90,18 +90,6 @@ def keys():
     save("keys", o)
 
 
-def vaka():
-    reset()
-    body = mat("vaka_body", srgb("7b4bff"), 0.25, coat=0.8)
-    glass = mat("vaka_glass", srgb("ff5fa2"), 0.1, coat=1.0)
-    tip = mat("vaka_tip", srgb("202020"), 0.4)
-    o = [prim("cube", (0, 0, 0.09), (0.05, 0.022, 0.09), m=body, bevel=0.015)]
-    o.append(prim("cube", (0, -0.002, 0.2), (0.042, 0.02, 0.03), m=glass, bevel=0.01))
-    o.append(prim("cube", (0, 0, 0.245), (0.018, 0.012, 0.02), m=tip, bevel=0.006))
-    o.append(prim("cube", (0, -0.023, 0.06), (0.03, 0.002, 0.012), m=mat("screen", srgb("101010"), 0.2)))
-    save("vaka", o)
-
-
 def weapon(name, kind):
     reset()
     wood = mat("stick_wood", srgb("8a5a2f"), 0.75)
@@ -126,6 +114,6 @@ def weapon(name, kind):
 
 
 if __name__ == "__main__":
-    tape(); nails(); bolts(); pipe_part(); seeds(); keys(); vaka()
+    tape(); nails(); bolts(); pipe_part(); seeds(); keys()
     weapon("stick", "stick"); weapon("nail_stick", "nail_stick"); weapon("pipe", "pipe")
     print("ITEMS DONE")

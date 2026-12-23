@@ -152,7 +152,7 @@ func test_yard() -> void:
 	check("stick dropped", stick != null)
 	if stick:
 		p.global_position = stick.global_position + Vector3(0, 0.5, 0); await frames(8)
-	check("weapon is stick", Game.weapon == "stick", Game.weapon)
+	check("pickup keeps the sword", Game.weapon == Game.SWORD and Game.item_count("stick") == 1, Game.weapon)
 	# засада в гаражах
 	p.global_position = Vector3(0, 1.2, 64); await frames(10)
 	check("garage ambush", lvl._ambush_started and lvl._ambush_walls.size() == 2)

@@ -2,7 +2,7 @@ extends SceneTree
 ## Рендер иконок предметов и портрета Томы в assets/ui/icons/*.png (прозрачный фон).
 ## godot --rendering-driver vulkan -s res://tools/render_icons.gd
 
-const ITEMS := ["tape", "nails", "bolts", "pipe_part", "seeds", "keys", "vaka", "stick", "nail_stick", "pipe", "bueno"]
+const ITEMS := ["sword", "tape", "nails", "bolts", "pipe_part", "seeds", "keys", "vaka", "stick", "nail_stick", "pipe", "bueno"]
 const OUT := "res://assets/ui/icons/"
 
 
@@ -46,10 +46,13 @@ func _init() -> void:
 	vp.add_child(cam)
 	cam.current = true
 
+	var requested := OS.get_cmdline_user_args()
 	for id in ITEMS:
+		if not requested.is_empty() and id not in requested:
+			continue
 		var inst: Node3D = load("res://assets/models/items/%s.glb" % id).instantiate()
 		vp.add_child(inst)
-		if id in ["stick", "nail_stick", "pipe"]:
+		if id in ["sword", "stick", "nail_stick", "pipe"]:
 			inst.rotation_degrees = Vector3(0, 0, -45)
 		elif id == "bueno":
 			inst.rotation_degrees = Vector3(0, 25, 8)
@@ -69,6 +72,10 @@ func _init() -> void:
 		print("icon ", id)
 		inst.queue_free()
 		await process_frame
+
+	if not requested.is_empty() and "toma_portrait" not in requested:
+		quit()
+		return
 
 	# портрет Томы
 	var R = load("res://scripts/characters/rigged_character.gd")

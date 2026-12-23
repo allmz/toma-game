@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bk00nj1b0t4n8"
-path="res://.godot/imported/metal_garage_albedo.png-546473034e97b5f21b6e1a32057a21cc.ctex"
+path.s3tc="res://.godot/imported/metal_garage_albedo.png-546473034e97b5f21b6e1a32057a21cc.s3tc.ctex"
+path.etc2="res://.godot/imported/metal_garage_albedo.png-546473034e97b5f21b6e1a32057a21cc.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/v2/metal_garage_albedo.png"
-dest_files=["res://.godot/imported/metal_garage_albedo.png-546473034e97b5f21b6e1a32057a21cc.ctex"]
+dest_files=["res://.godot/imported/metal_garage_albedo.png-546473034e97b5f21b6e1a32057a21cc.s3tc.ctex", "res://.godot/imported/metal_garage_albedo.png-546473034e97b5f21b6e1a32057a21cc.etc2.ctex"]
 
 [params]
 

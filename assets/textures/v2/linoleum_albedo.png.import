@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bwbyfnnjk1ss2"
-path="res://.godot/imported/linoleum_albedo.png-e9ba2a015b54b1ba23f9f5337b4beded.ctex"
+path.s3tc="res://.godot/imported/linoleum_albedo.png-e9ba2a015b54b1ba23f9f5337b4beded.s3tc.ctex"
+path.etc2="res://.godot/imported/linoleum_albedo.png-e9ba2a015b54b1ba23f9f5337b4beded.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/v2/linoleum_albedo.png"
-dest_files=["res://.godot/imported/linoleum_albedo.png-e9ba2a015b54b1ba23f9f5337b4beded.ctex"]
+dest_files=["res://.godot/imported/linoleum_albedo.png-e9ba2a015b54b1ba23f9f5337b4beded.s3tc.ctex", "res://.godot/imported/linoleum_albedo.png-e9ba2a015b54b1ba23f9f5337b4beded.etc2.ctex"]
 
 [params]
 

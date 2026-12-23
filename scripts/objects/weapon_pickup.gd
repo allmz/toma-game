@@ -38,7 +38,7 @@ func _process(delta: float) -> void:
 
 
 func _on_body_entered(body: Node) -> void:
-	if body.is_in_group("player") and body.has_method("set_weapon"):
-		body.set_weapon(weapon)
-		body.message.emit("Тома подобрала: %s! Урон и дальность удара выше" % title)
+	if body.is_in_group("player") and not is_queued_for_deletion():
+		Game.give_item(weapon)
+		body.message.emit("Тома подобрала %s" % title)
 		queue_free()

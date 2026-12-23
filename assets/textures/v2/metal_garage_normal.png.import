@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://5s7r3a5wyot3"
-path="res://.godot/imported/metal_garage_normal.png-25fb7a10a2c1f532e92b166b7b0aa3a5.ctex"
+path.s3tc="res://.godot/imported/metal_garage_normal.png-25fb7a10a2c1f532e92b166b7b0aa3a5.s3tc.ctex"
+path.etc2="res://.godot/imported/metal_garage_normal.png-25fb7a10a2c1f532e92b166b7b0aa3a5.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/v2/metal_garage_normal.png"
-dest_files=["res://.godot/imported/metal_garage_normal.png-25fb7a10a2c1f532e92b166b7b0aa3a5.ctex"]
+dest_files=["res://.godot/imported/metal_garage_normal.png-25fb7a10a2c1f532e92b166b7b0aa3a5.s3tc.ctex", "res://.godot/imported/metal_garage_normal.png-25fb7a10a2c1f532e92b166b7b0aa3a5.etc2.ctex"]
 
 [params]
 

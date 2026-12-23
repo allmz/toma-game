@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cn453eyec7y58"
-path="res://.godot/imported/apashka_tripo_image_339f498c-de8c-4904-9e99-34a52b37807d_0_0.jpg-88461fca310136cfb28ce748c6840271.ctex"
+path.s3tc="res://.godot/imported/apashka_tripo_image_339f498c-de8c-4904-9e99-34a52b37807d_0_0.jpg-88461fca310136cfb28ce748c6840271.s3tc.ctex"
+path.etc2="res://.godot/imported/apashka_tripo_image_339f498c-de8c-4904-9e99-34a52b37807d_0_0.jpg-88461fca310136cfb28ce748c6840271.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a8d8170d1ae7c209f41a0dcd2b703345"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/apashka_tripo_image_339f498c-de8c-4904-9e99-34a52b37807d_0_0.jpg"
-dest_files=["res://.godot/imported/apashka_tripo_image_339f498c-de8c-4904-9e99-34a52b37807d_0_0.jpg-88461fca310136cfb28ce748c6840271.ctex"]
+dest_files=["res://.godot/imported/apashka_tripo_image_339f498c-de8c-4904-9e99-34a52b37807d_0_0.jpg-88461fca310136cfb28ce748c6840271.s3tc.ctex", "res://.godot/imported/apashka_tripo_image_339f498c-de8c-4904-9e99-34a52b37807d_0_0.jpg-88461fca310136cfb28ce748c6840271.etc2.ctex"]
 
 [params]
 

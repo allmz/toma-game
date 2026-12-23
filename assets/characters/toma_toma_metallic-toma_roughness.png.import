@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c5rio4kmnx11d"
-path="res://.godot/imported/toma_toma_metallic-toma_roughness.png-bb77b75b267957603da1c609330956a1.ctex"
+path.s3tc="res://.godot/imported/toma_toma_metallic-toma_roughness.png-bb77b75b267957603da1c609330956a1.s3tc.ctex"
+path.etc2="res://.godot/imported/toma_toma_metallic-toma_roughness.png-bb77b75b267957603da1c609330956a1.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "22adea266c3f8b3e272b8bc0bac5b29a"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/toma_toma_metallic-toma_roughness.png"
-dest_files=["res://.godot/imported/toma_toma_metallic-toma_roughness.png-bb77b75b267957603da1c609330956a1.ctex"]
+dest_files=["res://.godot/imported/toma_toma_metallic-toma_roughness.png-bb77b75b267957603da1c609330956a1.s3tc.ctex", "res://.godot/imported/toma_toma_metallic-toma_roughness.png-bb77b75b267957603da1c609330956a1.etc2.ctex"]
 
 [params]
 

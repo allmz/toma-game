@@ -10,11 +10,10 @@ const RiggedCharacter = preload("res://scripts/characters/rigged_character.gd")
 const HitFx = preload("res://scripts/objects/hit_fx.gd")
 const HealFx = preload("res://scripts/objects/heal_fx.gd")
 const SuperDance = preload("res://scripts/player/super_dance.gd")
-const BasketballShot = preload("res://scripts/objects/basketball_shot.gd")
 
-const WALK_SPEED := 5.8
-const SPRINT_SPEED := 8.8
-const GNOME_SPEED := 7.0
+const WALK_SPEED := 4.7
+const SPRINT_SPEED := 7.7
+const GNOME_SPEED := 6.4
 const GROUND_ACCEL := 45.0
 const AIR_ACCEL := 18.0
 const GRAVITY := 28.0
@@ -108,10 +107,15 @@ var _punch_area: Area3D
 var _punch_shape: SphereShape3D
 var _punch_fx: MeshInstance3D
 var _punch_fx_t := 0.0
+var _swing_sound: AudioStreamPlayer3D
+var _impact_sound: AudioStreamPlayer3D
 
 
 func _ready() -> void:
 	add_to_group("player")
+	if DisplayServer.get_name() != "headless":
+		_swing_sound = _sword_sound("sword_swing", -11.0)
+		_impact_sound = _sword_sound("sword_hit", -9.0)
 	collision_mask = 1 | 2
 	spawn_point = global_position
 	floor_max_angle = deg_to_rad(46.0)
@@ -187,8 +191,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().paused:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		cam_yaw -= event.relative.x * MOUSE_SENS
-		cam_pitch = clampf(cam_pitch - event.relative.y * MOUSE_SENS, -1.3, 0.5)
+		var sensitivity := MOUSE_SENS * Game.camera_sensitivity
+		cam_yaw -= event.screen_relative.x * sensitivity
+		cam_pitch = clampf(cam_pitch - event.screen_relative.y * sensitivity, -1.3, 0.5)
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -246,8 +251,9 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	var look := Game.pad_look()
 	if look != Vector2.ZERO and not get_tree().paused and not dancing:
-		cam_yaw -= look.x * PAD_LOOK_SPEED * delta
-		cam_pitch = clampf(cam_pitch - look.y * PAD_LOOK_SPEED * 0.7 * delta, -1.3, 0.5)
+		var sensitivity := PAD_LOOK_SPEED * Game.camera_sensitivity
+		cam_yaw -= look.x * sensitivity * delta
+		cam_pitch = clampf(cam_pitch - look.y * sensitivity * 0.7 * delta, -1.3, 0.5)
 	_update_roll_visual()
 	var head_y := 0.75
 	if is_gnome:
@@ -407,12 +413,9 @@ func attack() -> void:
 			model.punch(0)
 			_attack_cd = 0.34
 		return
-	if Game.weapon == "basketball":
-		_throw_basketball()
-		return
 	var dmg: int = COMBO_DAMAGE[_combo_index]
 	var finisher := _combo_index == 2
-	var ws := Game.weapon_stats()
+	var ws := Game.SWORD_STATS
 	dmg += int(ws.dmg)
 	var reach: float = ws.reach
 	_punch_shape.radius = reach
@@ -420,6 +423,9 @@ func attack() -> void:
 
 	_aim_at_nearest_enemy()
 	model.punch(_combo_index)
+	if _swing_sound:
+		_swing_sound.pitch_scale = [1.03, 1.10, .91][_combo_index]
+		_swing_sound.play()
 	_attack_cd = (0.42 if finisher else 0.28) * float(ws.speed)
 	_attack_t = (0.45 if finisher else 0.32) * float(ws.speed)
 	_combo_index = (_combo_index + 1) % 3
@@ -430,20 +436,17 @@ func attack() -> void:
 	# маленький рывок вперёд, как в action-играх
 	if is_on_floor():
 		var fwd := -_body.global_transform.basis.z
-		velocity.x += fwd.x * 2.5
-		velocity.z += fwd.z * 2.5
+		velocity.x += fwd.x * 1.8
+		velocity.z += fwd.z * 1.8
 
 
-func _throw_basketball() -> void:
-	_attack_cd = 0.55
-	_attack_t = 0.2
-	var ball := BasketballShot.new()
-	ball.shooter = self
-	ball.direction = Basis(Vector3.UP, cam_yaw) * Vector3.FORWARD
-	_body.rotation.y = cam_yaw
-	model.punch(0)
-	get_parent().add_child(ball)
-	ball.global_position = global_position + Vector3.UP * 0.23
+func _sword_sound(id: String, gain: float) -> AudioStreamPlayer3D:
+	var sound := AudioStreamPlayer3D.new()
+	sound.stream = load("res://assets/audio/foley/%s.wav" % id)
+	sound.volume_db = gain
+	sound.unit_size = 4.0
+	add_child(sound)
+	return sound
 
 
 func _aim_at_nearest_enemy() -> void:
@@ -482,6 +485,8 @@ func _resolve_hit() -> void:
 			add_ult(12.0)
 			hit_any = true
 	if hit_any:
+		if _impact_sound:
+			_impact_sound.play()
 		_hitstop(0.06 if knock < 1.5 else 0.1)
 
 
@@ -537,11 +542,6 @@ func collect(value: int, golden: bool, key := "") -> void:
 			message.emit("ЗОЛОТОЙ BUENO!")
 	else:
 		Game.add_bueno(value)
-
-
-func set_weapon(w: String) -> void:
-	Game.set_weapon(w)
-	model.set_weapon(w)
 
 
 func set_checkpoint(p: Vector3) -> void:

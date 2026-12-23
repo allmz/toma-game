@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d2ule2axqvm6b"
-path="res://.godot/imported/toma_tripo_image_5de30efe-4410-49b6-9cb0-77d34a84cd7f_0_0.jpg-92447d142191d9c337f9e1474e6cf0d4.ctex"
+path.s3tc="res://.godot/imported/toma_tripo_image_5de30efe-4410-49b6-9cb0-77d34a84cd7f_0_0.jpg-92447d142191d9c337f9e1474e6cf0d4.s3tc.ctex"
+path.etc2="res://.godot/imported/toma_tripo_image_5de30efe-4410-49b6-9cb0-77d34a84cd7f_0_0.jpg-92447d142191d9c337f9e1474e6cf0d4.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "be39ff84ea5ca4b1c2af4f75fee415a6"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/toma_tripo_image_5de30efe-4410-49b6-9cb0-77d34a84cd7f_0_0.jpg"
-dest_files=["res://.godot/imported/toma_tripo_image_5de30efe-4410-49b6-9cb0-77d34a84cd7f_0_0.jpg-92447d142191d9c337f9e1474e6cf0d4.ctex"]
+dest_files=["res://.godot/imported/toma_tripo_image_5de30efe-4410-49b6-9cb0-77d34a84cd7f_0_0.jpg-92447d142191d9c337f9e1474e6cf0d4.s3tc.ctex", "res://.godot/imported/toma_tripo_image_5de30efe-4410-49b6-9cb0-77d34a84cd7f_0_0.jpg-92447d142191d9c337f9e1474e6cf0d4.etc2.ctex"]
 
 [params]
 

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://br1bih2d5y573"
-path="res://.godot/imported/patsan_tripo_image_d402cc09-9fc9-4421-83fc-b314753f026b_0_0.jpg-facc77119d65b357c565dc7738e56309.ctex"
+path.s3tc="res://.godot/imported/patsan_tripo_image_d402cc09-9fc9-4421-83fc-b314753f026b_0_0.jpg-facc77119d65b357c565dc7738e56309.s3tc.ctex"
+path.etc2="res://.godot/imported/patsan_tripo_image_d402cc09-9fc9-4421-83fc-b314753f026b_0_0.jpg-facc77119d65b357c565dc7738e56309.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c361461966107c748c6f0f2f30652e71"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/patsan_tripo_image_d402cc09-9fc9-4421-83fc-b314753f026b_0_0.jpg"
-dest_files=["res://.godot/imported/patsan_tripo_image_d402cc09-9fc9-4421-83fc-b314753f026b_0_0.jpg-facc77119d65b357c565dc7738e56309.ctex"]
+dest_files=["res://.godot/imported/patsan_tripo_image_d402cc09-9fc9-4421-83fc-b314753f026b_0_0.jpg-facc77119d65b357c565dc7738e56309.s3tc.ctex", "res://.godot/imported/patsan_tripo_image_d402cc09-9fc9-4421-83fc-b314753f026b_0_0.jpg-facc77119d65b357c565dc7738e56309.etc2.ctex"]
 
 [params]
 

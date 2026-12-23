@@ -14,6 +14,7 @@ extends "res://scripts/core/level_base.gd"
 ##   Подъезд  x  0.6..9.0,  z 11..15     (три этажа: y = 0, -3.25, -6.5; марши вдоль X)
 ## Квартира на 3-м этаже: за окнами двор (земля на y = -6.5).
 
+const Tutorial = preload("res://scripts/ui/apartment_tutorial.gd")
 const Shower = preload("res://scripts/objects/shower.gd")
 const BossBed = preload("res://scripts/enemies/boss_bed.gd")
 
@@ -25,6 +26,7 @@ const WIN_BOTTOM := 0.85
 const WIN_TOP := 2.35
 
 var boss: StaticBody3D
+var _tutorial: PanelContainer
 var _door: Node3D
 var _keys: Node3D
 var _has_keys := false
@@ -67,7 +69,8 @@ func build() -> void:
 
 func after_spawn() -> void:
 	player.ult_passive = 3.0
-	hud.show_message("Тома проснулась. Пора в рехаб! Найди выход — дверь в конце коридора", 5.0)
+	_tutorial = Tutorial.new()
+	hud.add_child(_tutorial)
 	_keys_marker = add_objective(Vector3(2.5, 0, 10.6))
 
 
@@ -252,7 +255,7 @@ func _build_bedroom() -> void:
 
 	add_prop(M + "wardrobe", Vector3(3.15, 0, -1.55), Vector3(1.2, 2.3, 0.6), -90.0)
 	add_prop(M + "rug", Vector3(0, 0, 0.9), Vector3.ONE, 0.0, false)
-	add_prop(M + "floor_lamp", Vector3(-3.05, 0, 2.55), Vector3(0.3, 1.7, 0.3))
+	add_prop(M + "floor_lamp", Vector3(-3.05, 0, 2.55), Vector3(0.3, 1.7, 0.3), 0.0, false)
 	add_light(Vector3(-3.05, 1.55, 2.55), Color(1, 0.82, 0.6), 0.5, 3.0)
 	add_prop(M + "clothes_pile", Vector3(-2.3, 0, 2.45), Vector3.ONE, 0.0, false)
 	add_prop(M + "plush_bear", Vector3(-1.6, 0, 2.6), Vector3.ONE, 200.0, false)
@@ -275,6 +278,8 @@ func _on_door_touch(_p: Node) -> void:
 		_keys_revealed = true
 		hud.show_message("Дверь закрыта. Где ключи?.. Кажется, в зале на «стенке» (через спальню)", 4.5)
 		_spawn_keys()
+		if not _wave_started or _last_wave_spawned and _wave_left <= 0:
+			_tutorial.show_step("keys")
 	else:
 		hud.show_message("Ключи в зале на «стенке»", 2.5)
 
@@ -304,6 +309,7 @@ func _on_keys_taken(_p: Node) -> void:
 	_boss_ready = true
 	if is_instance_valid(_keys_marker):
 		_keys_marker.position = Vector3(0, 0, 0)
+	_tutorial.show_step("bed")
 	hud.show_message("Ключи у Томы! Но из спальни доносится храп... кровать не хочет её отпускать", 4.5)
 
 
@@ -315,7 +321,9 @@ func _on_bedroom_enter(_p: Node) -> void:
 	_bedroom_gates.append(add_box(Vector3(3.5, 1.07, -0.1), Vector3(0.135, 2.14, 1.00), gate_color))
 	_bedroom_gates.append(add_box(Vector3(2.45, 1.07, 3.0), Vector3(1.00, 2.14, 0.135), gate_color))
 	hud.show_boss("КРОВАТЬ-ЛЕНТЯЙКА", BossBed.MAX_HP, BossBed.TIER, BossBed.LEVEL)
-	boss.wake_up()
+	boss.wake_up(story == null)
+	if story:
+		await story.play("apartment.boss")
 
 
 func _on_boss_defeated() -> void:
@@ -325,6 +333,7 @@ func _on_boss_defeated() -> void:
 	_bedroom_gates.clear()
 	Game.add_bueno(10)
 	_door.queue_free()
+	_tutorial.show_step("out")
 	if is_instance_valid(_keys_marker):
 		_keys_marker.position = Vector3(2.5, -6.5, 14.5)
 	await get_tree().create_timer(2.5).timeout
@@ -460,6 +469,7 @@ func _on_living_enter(_p: Node) -> void:
 	if _wave_started:
 		return
 	_wave_started = true
+	_tutorial.show_step("fight")
 	# дверь в спальню закрывается невидимой стенкой, пока все тараканы не перебиты
 	_wave_barrier = add_box(Vector3(3.5, 1.1, -0.1), Vector3(0.3, 2.2, 1.1), Color.WHITE)
 	_wave_barrier.get_child(0).visible = false
@@ -496,6 +506,10 @@ func _on_wave_enemy_dead() -> void:
 	if _last_wave_spawned and _wave_left <= 0 and is_instance_valid(_wave_barrier):
 		_wave_barrier.queue_free()
 		Game.add_bueno(5)
+		if not _keys_revealed:
+			_keys_revealed = true
+			_spawn_keys()
+		_tutorial.show_step("recover")
 		hud.show_message("Набег отбит! +5 Bueno" + ("" if _keys_revealed else ". Теперь — к выходу"), 3.0)
 
 

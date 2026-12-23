@@ -31,16 +31,19 @@ var persist_progress := true
 var bueno := 0
 var golden := {}           # "level_id:index" -> true
 var completed := {}        # level_id -> true
-var weapon := ""           # "" (руки) | "stick" | "nail_stick" | "pipe"
-var items := {"vaka": 1}   # инвентарь: id предмета -> количество
+const SWORD := "sword"
+const STARTING_ITEMS := {"vaka": 1, SWORD: 1}
+const weapon := SWORD
+var items := STARTING_ITEMS.duplicate()   # инвентарь: id предмета -> количество
 
-## Предметы. type: weapon | material | quest | food
+## Предметы. type: weapon | souvenir | material | quest | food | gear
 const ITEMS := {
-	"vaka": {"name": "Вака на 10000", "type": "quest", "desc": "Разряженная. Тома без неё как без рук."},
+	SWORD: {"name": "Меч", "type": "weapon", "desc": "Меч Томы. Три последовательных удара, сильнее всего последний."},
+	"vaka": {"name": "Белая WAKA 10000", "type": "quest", "desc": "Разряженная. Тома без неё как без рук."},
 	"keys": {"name": "Ключи от квартиры", "type": "quest", "desc": "Без них из квартиры не выйти."},
-	"stick": {"name": "Палка", "type": "weapon", "desc": "Добыта у апашки. Урон +1, длиннее руки."},
-	"nail_stick": {"name": "Палка с гвоздями", "type": "weapon", "desc": "Палка + гвозди + изолента. Урон +2."},
-	"pipe": {"name": "Труба в изоленте", "type": "weapon", "desc": "Тяжёлая. Урон +3, медленнее."},
+	"stick": {"name": "Палка", "type": "souvenir", "desc": "Сувенир после встречи с апашкой."},
+	"nail_stick": {"name": "Палка с гвоздями", "type": "souvenir", "desc": "Самодельный сувенир. Собирается из палки, гвоздей и изоленты."},
+	"pipe": {"name": "Труба в изоленте", "type": "souvenir", "desc": "Труба, собранная из деталей, найденных в городе."},
 	"tape": {"name": "Синяя изолента", "type": "material", "desc": "Держит всё. Нужна для крафта."},
 	"nails": {"name": "Гвозди", "type": "material", "desc": "Ржавые, но острые."},
 	"bolts": {"name": "Болты", "type": "material", "desc": "Из гаражей. Пригодятся."},
@@ -50,10 +53,10 @@ const ITEMS := {
 	"gold_chain": {"name": "Золотая цепь", "type": "gear", "desc": "Снижает входящий урон ещё на 5%."},
 	"student_id": {"name": "Студенческий билет", "type": "quest", "desc": "Награда за три пары в Turan University."},
 	"earbuds": {"name": "Наушники", "type": "gear", "desc": "Ускоряют ходьбу и бег на 5%."},
-	"pointer": {"name": "Указка", "type": "weapon", "desc": "Урон +1. Длинный замах."},
-	"nunchaku": {"name": "Нунчаки", "type": "weapon", "desc": "Урон +2. Быстрые комбо."},
-	"basketball": {"name": "Баскетбольный мяч", "type": "weapon", "desc": "Бросок по направлению камеры. Урон 3."},
-	"microphone": {"name": "Микрофон", "type": "weapon", "desc": "Урон +3. Быстрый удар с короткой дистанции."},
+	"pointer": {"name": "Указка", "type": "souvenir", "desc": "Награда за победу в университете."},
+	"nunchaku": {"name": "Нунчаки", "type": "souvenir", "desc": "На память о компьютерном клубе."},
+	"basketball": {"name": "Баскетбольный мяч", "type": "souvenir", "desc": "Мяч, подаренный Аружан."},
+	"microphone": {"name": "Микрофон", "type": "souvenir", "desc": "Память о концерте."},
 }
 
 ## Рецепты крафта: результат -> что нужно
@@ -62,16 +65,8 @@ const RECIPES := {
 	"pipe": {"pipe_part": 1, "tape": 2, "bolts": 3},
 }
 
-## Оружие: прибавка к урону, дальность, пауза между ударами (множитель)
-const WEAPONS := {
-	"": {"dmg": 0, "reach": 0.85, "speed": 1.0},
-	"stick": {"dmg": 1, "reach": 1.25, "speed": 1.0},
-	"nail_stick": {"dmg": 2, "reach": 1.3, "speed": 1.0},
-	"pipe": {"dmg": 3, "reach": 1.35, "speed": 1.2},
-	"pointer": {"dmg": 1, "reach": 1.55, "speed": 1.0},
-	"nunchaku": {"dmg": 2, "reach": 1.2, "speed": 0.80},
-	"microphone": {"dmg": 3, "reach": 1.16, "speed": 0.90},
-}
+## Параметры меча: прибавка к урону, дальность, темп комбо.
+const SWORD_STATS := {"dmg": 1, "reach": 1.25, "speed": 1.08}
 
 signal items_changed
 var current_level := ""
@@ -79,6 +74,7 @@ var current_level := ""
 ## 2 — высокое (SDFGI + объёмный туман). F9 — переключить, F3 — счётчик FPS.
 const QUALITY_NAMES := ["Низкое", "Среднее", "Высокое"]
 var quality := 1
+var camera_sensitivity := 0.65
 var high_quality: bool:
 	get:
 		return quality >= 2
@@ -101,11 +97,14 @@ func _load_settings() -> void:
 	var cf := ConfigFile.new()
 	if cf.load("user://settings.cfg") == OK:
 		quality = clampi(int(cf.get_value("video", "quality", 1)), 0, 2)
+		camera_sensitivity = clampf(float(cf.get_value("controls", "camera_sensitivity", 0.65)), 0.30, 1.30)
 
 
 func _save_settings() -> void:
 	var cf := ConfigFile.new()
+	cf.load("user://settings.cfg")
 	cf.set_value("video", "quality", quality)
+	cf.set_value("controls", "camera_sensitivity", camera_sensitivity)
 	cf.save("user://settings.cfg")
 
 
@@ -195,6 +194,7 @@ func setup_input() -> void:
 	_add_keys("map", [KEY_M])
 	_add_keys("reset", [KEY_R])
 	_add_keys("pause", [KEY_ESCAPE, KEY_P])
+	_add_keys("tutorial", [KEY_H])
 	var mb := InputEventMouseButton.new()
 	mb.button_index = MOUSE_BUTTON_LEFT
 	InputMap.action_add_event("attack", mb)
@@ -219,6 +219,7 @@ func setup_input() -> void:
 	_add_pad("map", [JOY_BUTTON_DPAD_DOWN])
 	_add_pad("crouch", [JOY_BUTTON_RIGHT_STICK])
 	_add_pad("reset", [JOY_BUTTON_DPAD_UP])
+	_add_pad("tutorial", [JOY_BUTTON_DPAD_RIGHT])
 	_add_pad("pause", [JOY_BUTTON_START])
 	for a in ["move_left", "move_right", "move_forward", "move_back", "attack", "sprint"]:
 		InputMap.action_set_deadzone(a, 0.25)
@@ -266,6 +267,15 @@ func start_level(id: String) -> void:
 	go_to(info.scene)
 
 
+func continue_campaign(id: String, advance: bool) -> void:
+	var info := level_info(id)
+	if advance and not info.is_empty() and info.num < LEVELS.size():
+		start_level(LEVELS[info.num].id)
+		return
+	set_meta("open_map", true)
+	go_to_menu()
+
+
 func go_to(scene_path: String) -> void:
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -306,18 +316,6 @@ func give_item(id: String) -> void:
 		add_item(id, 1)
 
 
-func set_weapon(w: String) -> void:
-	weapon = w
-	if w != "" and item_count(w) <= 0:
-		items[w] = 1
-	save_game()
-	items_changed.emit()
-
-
-func weapon_stats() -> Dictionary:
-	return WEAPONS.get(weapon, WEAPONS[""])
-
-
 func item_count(id: String) -> int:
 	return int(items.get(id, 0))
 
@@ -343,10 +341,7 @@ func craft(id: String) -> bool:
 	if not can_craft(id):
 		return false
 	for k in RECIPES[id]:
-		if ITEMS[k].type != "weapon":    # оружие-основа превращается, а не тратится отдельно
-			add_item(k, -int(RECIPES[id][k]))
-		else:
-			add_item(k, -1)
+		add_item(k, -int(RECIPES[id][k]))
 	add_item(id, 1)
 	return true
 
@@ -375,22 +370,22 @@ func load_game() -> void:
 	bueno = int(data.get("bueno", 0))
 	golden = data.get("golden", {})
 	completed = data.get("completed", {})
-	weapon = str(data.get("weapon", ""))
+	var previous_weapon := str(data.get("weapon", ""))
 	var it = data.get("items", null)
 	if typeof(it) == TYPE_DICTIONARY:
 		items = {}
 		for k in it:
 			items[k] = int(it[k])
-	if weapon != "" and item_count(weapon) <= 0:
-		items[weapon] = 1
+	if ITEMS.has(previous_weapon) and item_count(previous_weapon) <= 0:
+		items[previous_weapon] = 1
+	items[SWORD] = 1
 
 
 func reset_progress() -> void:
 	bueno = 0
 	golden = {}
 	completed = {}
-	weapon = ""
-	items = {"vaka": 1}
+	items = STARTING_ITEMS.duplicate()
 	save_game()
 
 

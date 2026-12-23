@@ -5,16 +5,10 @@ extends Node
 signal now_playing(text: String)
 
 const STATION := "ТОМА FM 101.7"
-## Названия пока условные — заменить на настоящие.
-const TRACKS := [
-	{"title": "26", "path": "res://assets/music/track_01.ogg"},
-	{"title": "Трек 2", "path": "res://assets/music/track_02.ogg"},
-	{"title": "Трек 3", "path": "res://assets/music/track_03.ogg"},
-]
+const Playlist = preload("res://scripts/audio/playlist.gd")
 
 var player: AudioStreamPlayer
-var _order: Array = []
-var _idx := -1
+var _track: Dictionary = {}
 var muted := false
 
 
@@ -23,8 +17,6 @@ func _ready() -> void:
 	player.volume_db = -4.0
 	add_child(player)
 	player.finished.connect(next_track)
-	_order = range(TRACKS.size())
-	_order.shuffle()
 	for a in [["radio_next", KEY_N], ["radio_mute", KEY_M]]:
 		if not InputMap.has_action(a[0]):
 			InputMap.add_action(a[0])
@@ -38,23 +30,21 @@ func start() -> void:
 
 
 func next_track() -> void:
-	_idx = (_idx + 1) % _order.size()
-	var t: Dictionary = TRACKS[_order[_idx]]
+	_track = Playlist.draw()
 	if DisplayServer.get_name() == "headless":
 		return
-	var stream: AudioStream = load(t.path)
+	var stream: AudioStream = load(_track.path)
 	if stream == null:
 		return
 	player.stream = stream
+	player.volume_db = float(_track.gain) - 1.0
 	if not muted:
 		player.play()
-	now_playing.emit("%s — сейчас играет: «%s»" % [STATION, t.title])
+	now_playing.emit("%s — сейчас играет: «%s»" % [STATION, _track.title])
 
 
 func current_title() -> String:
-	if _idx < 0:
-		return ""
-	return TRACKS[_order[_idx]].title
+	return _track.get("title", "")
 
 
 func _unhandled_input(event: InputEvent) -> void:

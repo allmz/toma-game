@@ -75,12 +75,13 @@ func _ready() -> void:
 	add_child(court)
 	await _frames(15)
 	var health: float = court._boss.hp
-	court.player.global_position = Vector3(0, 0.85, 63)
+	court.player.global_position = Vector3(0, 0.85, 66.6)
 	court.player.cam_yaw = PI
-	court.player.set_weapon("basketball")
+	Game.give_item("basketball")
 	court.player.attack()
 	await _frames(30)
-	_check("equipped basketball damages boss at range", court._boss.hp < health)
+	_check("basketball reward leaves sword equipped", Game.weapon == Game.SWORD and Game.item_count("basketball") == 1)
+	_check("the sword damages the boss", court._boss.hp < health)
 	court.queue_free()
 	print("FAILS=", fails)
 	get_tree().quit(fails)

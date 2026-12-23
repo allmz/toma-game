@@ -1,4 +1,7 @@
 extends "res://scripts/core/level_base.gd"
+const RehabRoom = preload("res://scripts/story/rehab_room.gd")
+const ALMAZ_GOD = preload("res://assets/models/routes/almaz_god.glb")
+const WAKA = preload("res://assets/models/items/vaka.glb")
 const AoeMarker = preload("res://scripts/objects/aoe_marker.gd")
 const RouteDressing = preload("res://scripts/levels/route_dressing.gd")
 const HEADSET = preload("res://assets/models/scenery/monitor_headset.glb")
@@ -6,7 +9,7 @@ const APRON = preload("res://assets/models/scenery/bartender_apron.glb")
 const WINGS = preload("res://assets/models/routes/angel_wings.glb")
 const HALO = preload("res://assets/models/routes/angel_halo.glb")
 ## Игровые маршруты для локаций 3–4 и 6–14. Каждый вариант имеет собственную
-## геометрию, цвет, препятствия и арену. Сюжетные сцены добавляются позже.
+## геометрию, цвет, препятствия, арену и сюжет.
 
 @export var route_id := "loans"
 
@@ -67,6 +70,10 @@ var _arena_objective: Node3D
 var _exit_objective: Node3D
 var _boss_cleared := false
 var _heaven_phase := 0
+var _guards_alive := 0
+var _boss_down := false
+var _god: Node3D
+var _discarded_waka: Node3D
 var _ball: Node3D
 var _smoke_hazards: Array[Vector4] = []
 var _smoke_motion: ParticleProcessMaterial
@@ -224,7 +231,7 @@ func _build_room_dividers(wall: Material, trim: Material) -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
-	if _boss_started and not _boss_cleared and is_instance_valid(_boss) and is_instance_valid(player):
+	if _boss_started and not _boss_down and is_instance_valid(_boss) and is_instance_valid(player):
 		_call_cooldown -= delta
 		if _call_cooldown <= 0.0 and player.global_position.z >= 60.0:
 			_cast_boss_attack()
@@ -310,14 +317,16 @@ func _build_theme(accent: Color) -> void:
 			for z in [10.0, 23.0, 34.0, 42.0, 53.0, 66.0, 79.0, 91.0]:
 				for side in [-1, 1]:
 					add_box(Vector3(side * 11.6, _ground_y(z) - 1.7, z), Vector3(3, 3, 4.8), dark, Vector3(15, 25 * side, 24))
-			_exit_arch(Vector3(0, _ground_y(91), 93), pale, dark)
+			var entrance := Vector3(0, _ground_y(91), 93)
+			_build_rehab_front(entrance, pale, dark)
+			_build_discard_bin(entrance + Vector3(3.2, 0, -2.6))
 		"heaven":
 			for z in range(2, 91, 5):
 				for side in [-1, 1]:
 					add_instanced("routes/cloud", Vector3(side * 7.1, -0.62, z), z * 17.0)
 			_exit_arch(Vector3(0, 0, 93), pale, accent)
-			add_box(Vector3(0, 0.45, 94.7), Vector3(2.3, 0.9, 1.3), pale)
-			add_box(Vector3(0, 1.35, 95.25), Vector3(2.3, 1.65, 0.20), accent)
+			_build_throne(pale, accent)
+			_build_god()
 
 
 func _exit_arch(pos: Vector3, stone: Color, lintel: Color) -> void:
@@ -339,7 +348,7 @@ func _build_boss(accent: Color) -> void:
 	if route_id == "casino":
 		_boss.visual_scene = preload("res://assets/models/routes/slot.glb")
 	elif route_id == "medeu":
-		_boss.visual_scene = preload("res://assets/models/routes/vaka.glb")
+		_boss.visual_scene = WAKA
 	elif route_id == "heaven":
 		_boss.damage_filter = _heaven_damage
 	var health := {"loans": 18.0, "turan": 22.0, "medeu": 30.0, "heaven": 36.0}
@@ -366,6 +375,8 @@ func _start_boss(_p: Node) -> void:
 		return
 	_boss_started = true
 	_arena_objective.hide()
+	if story:
+		await story.play(route_id + ".boss")
 	_boss.chase_radius = 20.0
 	hud.show_boss(_cfg.boss.to_upper(), _boss.max_hp, "ОПАСНЫЙ", 4)
 	if route_id == "heaven":
@@ -506,13 +517,16 @@ func _spawn_guards() -> void:
 	for x in [-4.0, 4.0]:
 		var guard = NormisScript.new()
 		guard.position = Vector3(x, 1.0, 71.5)
-		guard.label_text = "Ангел"
+		guard.label_text = "Архангел" if story else "Ангел"
 		guard.base_color = _cfg.color
 		guard.chase_radius = 16.0
 		guard.hp = 4.0
 		guard.max_hp = 4.0
 		add_child(guard)
 		_dress_angel(guard)
+		if story:
+			_guards_alive += 1
+			guard.defeated.connect(_guard_defeated)
 
 
 func _dress_angel(angel: CharacterBody3D) -> void:
@@ -529,7 +543,7 @@ func _heaven_damage(damage: float) -> float:
 		if _heaven_phase == 2:
 			player.add_ult(100.0)
 			hud.show_message("Q — гном · F — удар", 3.0)
-			_spawn_guards.call_deferred()
+			_reinforce_heaven.call_deferred()
 		return _boss.hp - next_threshold
 	if _heaven_phase == 2 and not player.is_gnome:
 		player.add_ult(12.0)
@@ -547,9 +561,30 @@ func _gnome_strike() -> bool:
 	return true
 
 
+func _reinforce_heaven() -> void:
+	if story:
+		await story.play("heaven.guards")
+	_spawn_guards()
+
+
+func _guard_defeated() -> void:
+	_guards_alive -= 1
+	if _boss_down and _guards_alive == 0:
+		_open_arena_exit()
+
+
 func _boss_defeated() -> void:
-	_boss_cleared = true
+	_boss_down = true
+	if route_id == "heaven" and _guards_alive > 0:
+		hud.set_boss_hp(0)
+		hud.show_message("Победи остальных архангелов", 3.0)
+		return
+	_open_arena_exit()
+
+
+func _open_arena_exit() -> void:
 	hud.hide_boss()
+	_boss_cleared = true
 	(_gate.get_child(1) as CollisionShape3D).set_deferred("disabled", true)
 	var opening := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	opening.tween_property(_gate, "position:y", _gate.position.y + 4.65, 0.36)
@@ -562,7 +597,7 @@ func _boss_defeated() -> void:
 
 
 func _finish_route(_p: Node) -> void:
-	if not _boss_cleared or (route_id == "turan" and _lecture_index < LECTURE_Z.size()):
+	if completed or not _boss_cleared or (route_id == "turan" and _lecture_index < LECTURE_Z.size()):
 		return
 	for prize: String in STAGE_PRIZES.get(route_id, []):
 		Game.give_item(prize)
@@ -582,3 +617,180 @@ func _casino_prize(gamble: bool) -> void:
 	Game.add_bueno(payout)
 	Game.save_game()
 	hud.show_message("+%d Bueno" % payout, 2.0)
+	if story:
+		story.play("casino.gamble" if gamble else "casino.safe")
+
+
+func _build_discard_bin(at: Vector3) -> void:
+	var green := Color(0.14, 0.26, 0.21)
+	var rim := Color(0.22, 0.35, 0.27)
+	add_box(at + Vector3(0, .09, 0), Vector3(.77, .18, .76), green)
+	for side in [-1.0, 1.0]:
+		add_box(at + Vector3(side * .36, .52, 0), Vector3(.07, .96, .76), green)
+		add_box(at + Vector3(0, .52, side * .36), Vector3(.77, .96, .07), green)
+		add_deco(Util.box(Vector3(.09, .06, .8), rim), at + Vector3(side * .36, .99, 0))
+		add_deco(Util.box(Vector3(.81, .06, .09), rim), at + Vector3(0, .99, side * .36))
+	_discarded_waka = WAKA.instantiate()
+	add_child(_discarded_waka)
+	_discarded_waka.position = at + Vector3(0, 1.35, .015)
+	_discarded_waka.scale = Vector3.ONE * .081
+	_discarded_waka.rotation = Vector3(.18, -.47, .23)
+	_discarded_waka.hide()
+
+
+func _build_rehab_front(at: Vector3, stone: Color, trim: Color) -> void:
+	_exit_arch(at, stone, trim)
+	var wall := Color(0.34, 0.46, 0.45)
+	add_box(at + Vector3(0, 2.39, 2.12), Vector3(9.5, 4.76, .38), wall)
+	add_box(at + Vector3(0, 4.8, 1.14), Vector3(10.0, .46, 2.27), trim)
+	add_box(at + Vector3(0, .09, .35), Vector3(5.70, .18, 3.1), stone)
+	add_box(at + Vector3(0, 1.42, 1.86), Vector3(2.1, 2.85, .15), trim)
+	for side in [-1.0, 1.0]:
+		var pane := Util.box(Vector3(1.07, 1.38, .05), Color.WHITE)
+		pane.material_override = Util.glow_mat(Color(.93, .75, .49), .82)
+		add_deco(pane, at + Vector3(side * 2.62, 2.23, 1.89))
+		_light_trim(at + Vector3(side * 1.33, 2.29, 1.72))
+	add_sign(at + Vector3(0, 3.86, -.48), "РЕХАБ", 52)
+
+
+func _light_trim(at: Vector3) -> void:
+	add_deco(Util.box(Vector3(.46, .31, .15), Color(.06, .12, .14)), at)
+	var lamp := Util.box(Vector3(.30, .18, .17), Color.WHITE)
+	lamp.material_override = Util.glow_mat(Color(1.0, .78, .53), 1.35)
+	add_deco(lamp, at + Vector3(0, 0, -.07))
+	add_light(at + Vector3(0, -.18, -.22), Color(1.0, .79, .59), .78, 3.2)
+
+
+func _build_throne(stone: Color, gold: Color) -> void:
+	var gold_trim := Color(.68, .45, .20)
+	var backdrop := Color(.16, .22, .36)
+	for step in 3:
+		var size := Vector3(4.0 - step * .44, .27, 1.88 - step * .25)
+		var at := Vector3(0, (step + .5) * .27, 94.23 + step * .27)
+		add_box(at, size, stone)
+		add_deco(Util.box(Vector3(size.x, .034, .045), gold_trim), at + Vector3(0, .10, -size.z * .5))
+	add_box(Vector3(0, 2.42, 95.77), Vector3(7.46, 4.84, .36), backdrop)
+	for side in [-1.0, 1.0]:
+		for i in 3:
+			var x: float = side * (1.9 + i * .54)
+			add_deco(Util.box(Vector3(.15, 4.71, .22), gold_trim), Vector3(x, 2.46, 95.48))
+		add_box(Vector3(side * 1.94, 1.74, 94.98), Vector3(.32, 3.45, .62), stone)
+		add_deco(Util.box(Vector3(.38, .21, .69), gold), Vector3(side * 1.94, 3.46, 94.98))
+
+
+func _build_god() -> void:
+	_god = ALMAZ_GOD.instantiate()
+	_god.name = "AlmazGod"
+	_god.position = Vector3(0, .94, 94.39)
+	add_child(_god)
+	var key := OmniLight3D.new()
+	key.position = Vector3(-1.6, 2.64, -2.45)
+	key.light_color = Color(1.0, .88, .72)
+	key.light_energy = 3.0
+	key.omni_range = 6.5
+	_god.add_child(key)
+	var rim := OmniLight3D.new()
+	rim.position = Vector3(1.28, 2.65, .54)
+	rim.light_color = Color(.48, .68, 1.0)
+	rim.light_energy = 1.1
+	rim.omni_range = 3.3
+	_god.add_child(rim)
+	_god.hide()
+
+
+func _story_camera(at: Vector3, target: Vector3) -> Camera3D:
+	var camera := Camera3D.new()
+	camera.position = at
+	camera.fov = 53.0
+	add_child(camera)
+	camera.look_at(target)
+	camera.make_current()
+	return camera
+
+
+func play_opening() -> void:
+	if route_id != "heaven":
+		await super.play_opening()
+		return
+	player.controls_enabled = false
+	hud.hide()
+	var camera := _story_camera(Vector3(0, .45, -.29), Vector3(0, 1.1, 14))
+	await story.fade(1.0, 0.0)
+	var flight := create_tween().set_trans(Tween.TRANS_SINE)
+	flight.tween_property(camera, "position", Vector3(0, 2.5, 1.1), 1.25)
+	await story.fade(0.0, 1.20)
+	await story.play("heaven.open")
+	player.camera.make_current()
+	camera.queue_free()
+	hud.show()
+	player.controls_enabled = true
+
+
+func play_ending() -> void:
+	match route_id:
+		"casino":
+			if not _casino_claimed:
+				await super.play_ending()
+		"medeu":
+			await _arrive_at_rehab()
+		"heaven":
+			await _meet_god()
+		_:
+			await super.play_ending()
+
+
+func _arrive_at_rehab() -> void:
+	hud.hide()
+	var ground := _ground_y(91)
+	var entrance_cam := _story_camera(Vector3(-5.0, ground + 2.35, 84.4),
+		Vector3(0, ground + 1.55, 91.6))
+	var approach := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	approach.tween_property(entrance_cam, "position", Vector3(-4.58, ground + 2.62, 85.30), 1.65)
+	await approach.finished
+	var bin := _discarded_waka.global_position
+	_story_camera(bin + Vector3(-.70, .31, .87), bin + Vector3(0, -.16, 0))
+	_discarded_waka.show()
+	var drop := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	drop.tween_interval(.65)
+	drop.tween_property(_discarded_waka, "position:y", bin.y - 1.04, .44).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	drop.parallel().tween_property(_discarded_waka, "rotation:z", -.75, .44)
+	Game.items.erase("vaka")
+	Game.items_changed.emit()
+	await story.play("medeu.trash")
+	await story.fade(1.0, .45)
+	var room := _enter_rehab_room()
+	await story.fade(0.0, .64)
+	await story.play("medeu.end", .15)
+	await room.sleep()
+	await story.fade(1.0, .92)
+
+
+func _meet_god() -> void:
+	hud.hide()
+	_god.show()
+	var target := _god.global_position + Vector3(0, 1.84, 0)
+	var camera := _story_camera(Vector3(-.24, 2.48, 89.52), target)
+	camera.fov = 48
+	var reveal := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	reveal.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	reveal.tween_property(camera, "position", Vector3(.02, 2.62, 89.86), 3.4)
+	reveal.parallel().tween_property(_god, "position:y", 1.06, 2.65)
+	await get_tree().create_timer(.9, false).timeout
+	await story.play("heaven.end", .06)
+	await story.fade(1.0, .15)
+	await story.end_title()
+	var room := _enter_rehab_room()
+	room.wake()
+	await story.fade(0.0, .78)
+	await story.play("heaven.morning", .14)
+	await room.stand()
+	await room.leave()
+	await story.fade(1.0, .88)
+
+
+func _enter_rehab_room() -> Node3D:
+	var room := RehabRoom.new()
+	room.position = Vector3(35, 2, 95)
+	add_child(room)
+	room.camera.make_current()
+	return room

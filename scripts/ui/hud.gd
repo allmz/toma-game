@@ -2,6 +2,9 @@ extends CanvasLayer
 ## HUD: карточка Томы (портрет + кольцо ульты-гнома, HP, танец), Bueno и оружие,
 ## мини-карта, полоска босса с уровнем опасности, сообщения, подсказки по кнопкам.
 
+signal boss_started
+signal boss_ended
+
 const UIStyle = preload("res://scripts/ui/ui_style.gd")
 const FancyBar = preload("res://scripts/ui/fancy_bar.gd")
 const Minimap = preload("res://scripts/ui/minimap.gd")
@@ -225,6 +228,7 @@ func show_big(text: String, duration := 1.5) -> void:
 
 
 func show_boss(boss_name: String, max_hp: float, tier := "", level := 0) -> void:
+	boss_started.emit()
 	_boss_name.text = boss_name
 	_boss_bar.max_value = max_hp
 	_boss_bar.value = max_hp
@@ -251,6 +255,7 @@ func set_boss_hp(v: float) -> void:
 
 
 func hide_boss() -> void:
+	boss_ended.emit()
 	var tw := create_tween()
 	tw.tween_property(_boss_box, "modulate:a", 0.0, 0.6)
 	tw.tween_callback(func() -> void: _boss_box.visible = false)

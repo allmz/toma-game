@@ -4,6 +4,7 @@ extends Node3D
 ## Нитро: Shift; копится в дрифте (Space) и в «слипстриме» — за спиной соперника.
 ## Победа (1-е место) — уровень пройден, +20 Bueno.
 
+const Campaign = preload("res://scripts/story/campaign.gd")
 const Util = preload("res://scripts/core/util.gd")
 const Car = preload("res://scripts/race/car.gd")
 const PauseScript = preload("res://scripts/ui/pause_menu.gd")
@@ -34,6 +35,7 @@ var player_car: CharacterBody3D
 var cars: Array = []
 var camera: Camera3D
 var radio: Node
+var story: CanvasLayer
 var _radio_lbl: Label
 var _radio_t := 0.0
 
@@ -74,6 +76,9 @@ func _ready() -> void:
 	add_child(camera)
 	camera.current = true
 	_snap_camera()
+	if Campaign.enabled():
+		story = Campaign.new()
+		add_child(story)
 
 
 func _env() -> void:
@@ -721,12 +726,13 @@ func _on_player_finished() -> void:
 		_lbl_big.text = "%d МЕСТО" % place
 		_lbl_msg.text = "Гонка пройдена"
 	await get_tree().create_timer(4.0).timeout
+	if story:
+		await story.play(race_id + ".end")
 	_continue_after_race()
 
 
 func _continue_after_race() -> void:
-	Game.set_meta("open_map", true)
-	Game.go_to_menu()
+	Game.continue_campaign(race_id, story != null)
 
 
 # ---------------------------------------------------------------- камера

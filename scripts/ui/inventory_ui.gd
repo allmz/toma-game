@@ -216,7 +216,7 @@ func _select(id: String) -> void:
 	_selected = id
 	if id == "" or not Game.ITEMS.has(id):
 		_info_title.text = "Пусто"
-		_info_desc.text = "Собирай материалы на уровнях — из них можно сделать оружие."
+		_info_desc.text = "Материалы и сувениры можно найти на уровнях."
 		_info_icon.texture = null
 		_action_btn.visible = false
 		return
@@ -232,8 +232,8 @@ func _select(id: String) -> void:
 	_info_desc.text = desc
 	_action_btn.visible = _tab == "items" and it.type in ["weapon", "food"]
 	if it.type == "weapon":
-		_action_btn.text = "В руках" if Game.weapon == id else "Взять в руки"
-		_action_btn.disabled = Game.weapon == id
+		_action_btn.text = "В руках"
+		_action_btn.disabled = true
 	elif it.type == "food":
 		_action_btn.text = "Съесть"
 		_action_btn.disabled = false
@@ -241,17 +241,10 @@ func _select(id: String) -> void:
 
 func _do_action() -> void:
 	var id := _selected
-	if not Game.ITEMS.has(id):
+	if not Game.ITEMS.has(id) or Game.ITEMS[id].type != "food":
 		return
 	var p := get_tree().get_first_node_in_group("player")
-	match Game.ITEMS[id].type:
-		"weapon":
-			if p and p.has_method("set_weapon"):
-				p.set_weapon(id)
-			else:
-				Game.set_weapon(id)
-		"food":
-			if p:
-				p.heal(25.0)
-			Game.add_item(id, -1)
+	if p:
+		p.heal(25.0)
+		Game.add_item(id, -1)
 	_refresh()

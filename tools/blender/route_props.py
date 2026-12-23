@@ -108,15 +108,6 @@ def speaker():
         cyl(.21, .05, (0, -.39, z), cone, verts=20, rot=(pi / 2, 0, 0))
 
 
-def vaka():
-    mint, black, orange = paint("mint body", "67cbb1"), paint("mouthpiece", "24313b"), paint("charge", "ff914a", 1.2)
-    box((1.02, .56, 1.75), (0, 0, .875), mint, .22)
-    box((.70, .42, .38), (0, .04, 1.84), black, .11)
-    box((.60, .036, .27), (0, -.29, .61), black, .01)
-    for x in (-.18, 0, .18):
-        box((.079, .046, .145), (x, -.31, .61), orange)
-
-
 def cloud():
     white, blue = paint("cloud", "fbf5e9"), paint("lower cloud", "b8d4eb")
     for x, y, z, radius in [(-.95, .18, .30, .75), (.87, -.17, .32, .75), (0, .13, .48, .97), (0, -.53, .27, .72)]:
@@ -162,7 +153,7 @@ def microphone():
 
 
 selected = set(sys.argv[sys.argv.index("--") + 1:]) if "--" in sys.argv else set()
-for build in (office, lecture, mall, pc, court, slot, bar, speaker, vaka, cloud, angel_wings, angel_halo):
+for build in (office, lecture, mall, pc, court, slot, bar, speaker, cloud, angel_wings, angel_halo):
     if selected and build.__name__ not in selected:
         continue
     prop.reset()

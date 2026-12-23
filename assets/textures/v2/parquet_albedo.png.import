@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dpl4l75h02yjp"
-path="res://.godot/imported/parquet_albedo.png-bf0e7217a6bda4bb7c3bc1499d3fb44d.ctex"
+path.s3tc="res://.godot/imported/parquet_albedo.png-bf0e7217a6bda4bb7c3bc1499d3fb44d.s3tc.ctex"
+path.etc2="res://.godot/imported/parquet_albedo.png-bf0e7217a6bda4bb7c3bc1499d3fb44d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/v2/parquet_albedo.png"
-dest_files=["res://.godot/imported/parquet_albedo.png-bf0e7217a6bda4bb7c3bc1499d3fb44d.ctex"]
+dest_files=["res://.godot/imported/parquet_albedo.png-bf0e7217a6bda4bb7c3bc1499d3fb44d.s3tc.ctex", "res://.godot/imported/parquet_albedo.png-bf0e7217a6bda4bb7c3bc1499d3fb44d.etc2.ctex"]
 
 [params]
 

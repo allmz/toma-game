@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ccaskw1tk5dbp"
-path="res://.godot/imported/symbat_symbat_metallic-symbat_roughness.png-4e9531919375e6af77ad5337ec096a72.ctex"
+path.s3tc="res://.godot/imported/symbat_symbat_metallic-symbat_roughness.png-4e9531919375e6af77ad5337ec096a72.s3tc.ctex"
+path.etc2="res://.godot/imported/symbat_symbat_metallic-symbat_roughness.png-4e9531919375e6af77ad5337ec096a72.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ad9b118b06463186a397c5b01af861f7"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/symbat_symbat_metallic-symbat_roughness.png"
-dest_files=["res://.godot/imported/symbat_symbat_metallic-symbat_roughness.png-4e9531919375e6af77ad5337ec096a72.ctex"]
+dest_files=["res://.godot/imported/symbat_symbat_metallic-symbat_roughness.png-4e9531919375e6af77ad5337ec096a72.s3tc.ctex", "res://.godot/imported/symbat_symbat_metallic-symbat_roughness.png-4e9531919375e6af77ad5337ec096a72.etc2.ctex"]
 
 [params]
 

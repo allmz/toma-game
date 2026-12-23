@@ -1,11 +1,14 @@
 extends Node
 ## Exercises real movement, attacks, collectible and exit areas, and race inputs.
-## Stage IDs after -- isolate a stage. A full run begins with an empty in-memory save.
+## Stage IDs after -- isolate a stage. --test-story also runs and checks the voiced scenes.
+## A full run begins with an empty in-memory save.
 
 const RaceDriver = preload("res://tests/race_driver.gd")
 const DOORS := {"loans": [-2.3, 3.2, -2.5], "turan": [0.0, 0.0, 0.0], "pc_club": [2.1, -2.1, 2.1]}
 var fails := 0
 var elapsed_frames := 0
+var _story_mode := false
+var _heard: Array[String] = []
 
 func _ready() -> void:
 	_run.call_deferred()
@@ -17,14 +20,18 @@ func _run() -> void:
 	Game.practice_mode = false
 	seed(701)
 	var selected := OS.get_cmdline_user_args()
+	_story_mode = "--test-story" in selected
+	selected.erase("--test-story")
+	var level: Node
 	for info in Game.LEVELS:
 		var id: String = info.id
 		if not selected.is_empty() and id not in selected:
 			Game.complete_level(id)
 			continue
-		var previous := get_tree().current_scene
-		Game.start_level(id)
-		var level := await _scene_after(previous)
+		if not is_instance_valid(level):
+			var previous := get_tree().current_scene
+			Game.start_level(id)
+			level = await _scene_after(previous)
 		if not is_instance_valid(level):
 			_fail(id, "scene did not open")
 			break
@@ -41,18 +48,27 @@ func _run() -> void:
 		else:
 			ok = await _route(level)
 		_release()
+		if ok and _story_mode:
+			for i in 1200:
+				if Game.completed.has(id):
+					break
+				await _frame()
 		if not ok or not Game.completed.has(id):
 			_fail(id, "stage did not complete")
 			break
 		print("CLEAR ", id, " bueno=", Game.bueno, " ticks=", elapsed_frames)
-		if not await _scene_after(level):
-			_fail(id, "did not return to menu")
+		var next := await _scene_after(level)
+		if next == null:
+			_fail(id, "did not leave the stage")
 			break
+		level = next if _story_mode and selected.is_empty() else null
+	if _story_mode and selected.is_empty() and fails == 0:
+		_check_story()
 	print("CAMPAIGN_FAILS=", fails)
 	get_tree().quit(fails)
 
 func _scene_after(previous: Node) -> Node:
-	for i in 440:
+	for i in (1200 if _story_mode else 440):
 		await _frame()
 		var scene := get_tree().current_scene
 		if scene != null and (not is_instance_valid(previous) or scene != previous):
@@ -67,6 +83,38 @@ func _fail(id: String, detail: String) -> void:
 func _frame() -> void:
 	await get_tree().physics_frame
 	elapsed_frames += 1
+	if _story_mode:
+		var scene := get_tree().current_scene
+		var dialogue = scene.get("story") if is_instance_valid(scene) else null
+		if dialogue and dialogue._on_screen and dialogue._audio.stream:
+			var clip: String = dialogue._audio.stream.resource_path.get_file().get_basename()
+			if _heard.is_empty() or _heard.back() != clip:
+				_heard.append(clip)
+				print("DIALOGUE ", clip)
+			if elapsed_frames % 12 == 0:
+				var key := InputEventAction.new()
+				key.action = "ui_accept"
+				key.pressed = true
+				Input.parse_input_event(key)
+
+
+func _check_story() -> void:
+	var script: JSON = load("res://assets/story/campaign.json")
+	for lines: Array in script.data.values():
+		for line: Array in lines:
+			if not ResourceLoader.exists("res://assets/story/voices/%s.mp3" % line[0]):
+				_fail("story", "missing voice: " + str(line[0]))
+	var expected := ["narrator", "phone", "bed_boss", "apashka", "loan", "class", "rematch", "sale", "match",
+		"bet", "slot", "safe", "bar", "shot", "song", "summit", "puff", "trash", "bed",
+		"goodnight", "heaven", "arch", "guards", "gnome", "god", "morning", "awake"]
+	var cursor := -1
+	for clip: String in expected:
+		cursor = _heard.find(clip, cursor + 1)
+		if cursor < 0:
+			_fail("story", "missing or out-of-order line: " + clip)
+			break
+	if Game.item_count("vaka") != 0:
+		_fail("story", "WAKA is still in the inventory after the finale")
 
 func _wait(frames: int) -> void:
 	for i in frames:
@@ -103,6 +151,9 @@ func _walk(level, xz: Vector2, budget := 240, tolerance := 0.33) -> bool:
 		await _frame()
 	_release()
 	print("STUCK ", level.level_id, " target=", xz, " actual=", p.global_position)
+	for i in p.get_slide_collision_count():
+		var collision: KinematicCollision3D = p.get_slide_collision(i)
+		print("  COLLISION ", collision.get_collider(), " at ", collision.get_position())
 	return false
 
 func _near_enemy(p, radius: float) -> bool:
@@ -162,10 +213,14 @@ func _route(level) -> bool:
 			x = [5.4, -5.4, 4.8][section]
 		if id == "mall":
 			x = [0.6, 5.8, -5.8][section]
+			for approach in [Vector2(0, edge - 4.25), Vector2(x, edge - 4.25)]:
+				if not await _walk(level, approach):
+					return false
 		if DOORS.has(id):
 			if not await _walk(level, Vector2(x, edge - 3.4)):
 				return false
-		if not await _walk(level, Vector2(x, edge - 0.5)):
+		var launch_z := edge - (1.15 if id == "mall" else 0.5)
+		if not await _walk(level, Vector2(x, launch_z)):
 			return false
 		if not await _jump_to(level, Vector2(x, edge + 4.3)):
 			return false
@@ -174,12 +229,17 @@ func _route(level) -> bool:
 	if not await _fight(level, level._boss, "normis"):
 		return false
 	print("FIGHT_CLEAR ", id, " hp=", p.hp)
+	if id == "heaven" and _story_mode:
+		for enemy in get_tree().get_nodes_in_group("enemies"):
+			if is_instance_valid(enemy) and enemy.label_text == "Архангел":
+				if not await _fight(level, enemy, "normis"):
+					return false
 	if not await _walk(level, Vector2(0, 73.5)) or not await _walk(level, Vector2(0, 80.0)):
 		return false
 	if id == "casino":
 		await _walk(level, Vector2(-4.0, 88.0))
 	await _walk(level, Vector2(0, 91))
-	return Game.completed.has(id)
+	return level.completed if _story_mode else Game.completed.has(id)
 
 func _fight(level, enemy, kind: String) -> bool:
 	var p = level.player
@@ -256,12 +316,16 @@ func _apartment(level) -> bool:
 			return false
 	if not await _fight(level, level.boss, "bed"):
 		return false
+	if level.player.position.x < -1.75:
+		for v in [Vector2(-2.3, 1.55), Vector2(0.0, 1.55)]:
+			if not await _walk(level, v):
+				return false
 	for v in [Vector2(2.45,2.45),Vector2(2.45,10.5),Vector2(2.45,14.25),Vector2(7.7,14.25),Vector2(7.7,11.7),Vector2(2.6,11.7),Vector2(2.6,14.25),Vector2(7.7,14.25),Vector2(7.7,11.7),Vector2(2.6,11.7),Vector2(1.5,14.4)]:
 		if Game.completed.has("apartment"):
 			break
 		if not await _walk(level,v,300,0.25):
 			return false
-	return Game.completed.has("apartment")
+	return level.completed if _story_mode else Game.completed.has("apartment")
 
 func _room_enemy(p):
 	var closest: float = INF
@@ -300,4 +364,4 @@ func _yard(level) -> bool:
 			break
 		if not await _walk(level,v,470):
 			return false
-	return Game.completed.has("yard")
+	return level.completed if _story_mode else Game.completed.has("yard")

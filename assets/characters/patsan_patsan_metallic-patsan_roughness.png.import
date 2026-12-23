@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://5amak4g18tpe"
-path="res://.godot/imported/patsan_patsan_metallic-patsan_roughness.png-050f9d73cadb063c74d43a346f245443.ctex"
+path.s3tc="res://.godot/imported/patsan_patsan_metallic-patsan_roughness.png-050f9d73cadb063c74d43a346f245443.s3tc.ctex"
+path.etc2="res://.godot/imported/patsan_patsan_metallic-patsan_roughness.png-050f9d73cadb063c74d43a346f245443.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "36dd79975a1d90f486836ccfc735e746"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/patsan_patsan_metallic-patsan_roughness.png"
-dest_files=["res://.godot/imported/patsan_patsan_metallic-patsan_roughness.png-050f9d73cadb063c74d43a346f245443.ctex"]
+dest_files=["res://.godot/imported/patsan_patsan_metallic-patsan_roughness.png-050f9d73cadb063c74d43a346f245443.s3tc.ctex", "res://.godot/imported/patsan_patsan_metallic-patsan_roughness.png-050f9d73cadb063c74d43a346f245443.etc2.ctex"]
 
 [params]
 

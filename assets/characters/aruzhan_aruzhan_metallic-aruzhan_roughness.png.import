@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bqquvbuubfn5x"
-path="res://.godot/imported/aruzhan_aruzhan_metallic-aruzhan_roughness.png-65777af919e48cb9d28d47a181930359.ctex"
+path.s3tc="res://.godot/imported/aruzhan_aruzhan_metallic-aruzhan_roughness.png-65777af919e48cb9d28d47a181930359.s3tc.ctex"
+path.etc2="res://.godot/imported/aruzhan_aruzhan_metallic-aruzhan_roughness.png-65777af919e48cb9d28d47a181930359.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f4fe7398908569d6b610bcd25160929f"
@@ -14,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/characters/aruzhan_aruzhan_metallic-aruzhan_roughness.png"
-dest_files=["res://.godot/imported/aruzhan_aruzhan_metallic-aruzhan_roughness.png-65777af919e48cb9d28d47a181930359.ctex"]
+dest_files=["res://.godot/imported/aruzhan_aruzhan_metallic-aruzhan_roughness.png-65777af919e48cb9d28d47a181930359.s3tc.ctex", "res://.godot/imported/aruzhan_aruzhan_metallic-aruzhan_roughness.png-65777af919e48cb9d28d47a181930359.etc2.ctex"]
 
 [params]
 

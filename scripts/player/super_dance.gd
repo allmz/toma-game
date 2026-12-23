@@ -9,8 +9,6 @@ const DURATION := 5.6
 const RADIUS := 16.0
 const PULSES := [1.3, 2.5, 3.7, 4.9]
 const PER_PULSE := 0.05
-const SONG := "res://assets/music/super_ult.ogg"
-const FALLBACK_SONG := "res://assets/music/track_01.ogg"
 
 const FLOOR_SHADER := """
 shader_type spatial;
@@ -58,13 +56,14 @@ func _ready() -> void:
 	if m and m.has_method("hold"):
 		m.hold("samba" if m.has_anim("samba") else "dance_01")
 	# музыка
-	_music = AudioStreamPlayer.new()
-	var path := SONG if ResourceLoader.exists(SONG) else FALLBACK_SONG
-	if ResourceLoader.exists(path):
-		_music.stream = load(path)
-		_music.volume_db = -3.0
+	var audio = get_parent().get("stage_audio")
+	if DisplayServer.get_name() != "headless" and (audio == null or not audio.combat_active()):
+		var track: Dictionary = preload("res://scripts/audio/playlist.gd").draw()
+		_music = AudioStreamPlayer.new()
+		_music.stream = load(track.path)
+		_music.volume_db = float(track.gain)
 		add_child(_music)
-		_music.play(0.0 if path == SONG else 32.0)
+		_music.play()
 	_build_floor()
 	_build_lights()
 	_build_confetti()
@@ -184,7 +183,7 @@ func stop() -> void:
 		player.model.release()
 	finished.emit()
 	var tw := create_tween().set_parallel()
-	if _music.stream:
+	if _music and _music.stream:
 		tw.tween_property(_music, "volume_db", -40.0, 0.8)
 	tw.tween_method(func(v: float) -> void: _floor_mat.set_shader_parameter("fade", v), 1.0, 0.0, 0.8)
 	for l in _lights:

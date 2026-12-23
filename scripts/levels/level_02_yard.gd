@@ -320,6 +320,8 @@ func _build_boss_area() -> void:
 
 func _on_enter_arena(_p: Node) -> void:
 	hud.show_boss("АПАШКА У ПОДЪЕЗДА", BossApashka.MAX_HP, BossApashka.TIER, BossApashka.LEVEL)
+	if story:
+		await story.play("yard.boss")
 	boss.activate()
 
 
@@ -333,7 +335,7 @@ func _on_boss_defeated() -> void:
 	await get_tree().create_timer(2.5).timeout
 	if is_instance_valid(boss):
 		boss.queue_free()
-	hud.show_message("Подбери палку и иди в арку — за ней гаражи", 4.0)
+	hud.show_message("Иди в арку — за ней гаражи", 4.0)
 	if is_instance_valid(_objective):
 		_objective.position = Vector3(0, 0, 50)
 

@@ -3,15 +3,17 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dk2a5pyygeshc"
-path="res://.godot/imported/carpet_normal.png-c6e1e9c44b5968233aaa54d6529ddfeb.ctex"
+path.s3tc="res://.godot/imported/carpet_normal.png-c6e1e9c44b5968233aaa54d6529ddfeb.s3tc.ctex"
+path.etc2="res://.godot/imported/carpet_normal.png-c6e1e9c44b5968233aaa54d6529ddfeb.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/v2/carpet_normal.png"
-dest_files=["res://.godot/imported/carpet_normal.png-c6e1e9c44b5968233aaa54d6529ddfeb.ctex"]
+dest_files=["res://.godot/imported/carpet_normal.png-c6e1e9c44b5968233aaa54d6529ddfeb.s3tc.ctex", "res://.godot/imported/carpet_normal.png-c6e1e9c44b5968233aaa54d6529ddfeb.etc2.ctex"]
 
 [params]
 
