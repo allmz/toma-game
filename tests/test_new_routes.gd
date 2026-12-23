@@ -23,7 +23,10 @@ func _ready() -> void:
 		add_child(lvl)
 		await _frames(12)
 		_check(id + " player", is_instance_valid(lvl.player))
-		_check(id + " boss", is_instance_valid(lvl._boss) and lvl._boss.hp > 0)
+		_check(id + " boss", is_instance_valid(lvl._boss) and lvl._boss.hp >= 29.0)
+		var mobs := get_tree().get_nodes_in_group("enemies").filter(func(enemy): return enemy != lvl._boss)
+		_check(id + " styled, stronger mobs", mobs.size() == 3 and mobs.all(func(enemy):
+			return enemy.visual_scene != null and enemy.max_hp >= 9.0 and enemy.damage >= 14.0 and enemy._limbs.size() >= 2))
 		if id == "loans":
 			_check("collector rig", is_instance_valid(lvl._boss._rig) and lvl._boss._rig.has_anim("walk") and lvl._boss._rig.has_anim("box_01"))
 			lvl.player.global_position = Vector3(0, 0.9, 64)
@@ -38,6 +41,16 @@ func _ready() -> void:
 				await _frames(4)
 			_check("visiting each Turan hall counts once", lvl._lecture_index == 3)
 			_check("Turan boss route is marked", lvl._arena_objective.visible and not lvl._lecture_indicator.visible)
+		if lvl.ARENA_VOICES.has(id):
+			lvl.player.position = Vector3(0, lvl._ground_y(68) + 1.0, 64)
+			lvl._start_boss(lvl.player)
+			for take in [1, 2, 1]:
+				lvl.barks.stop()
+				lvl._taunt_in = 0.0
+				await _frames(2)
+				var sound: AudioStream = lvl.barks._voice.stream
+				var path := "/%s_taunt_%d.mp3" % [lvl.ARENA_VOICES[id], take]
+				_check(id + " plays taunt " + str(take), sound != null and sound.resource_path.ends_with(path))
 		if id == "heaven":
 			lvl._start_boss(lvl.player)
 			lvl._boss.take_hit(Vector3.ZERO, 100.0)
@@ -60,14 +73,19 @@ func _ready() -> void:
 			_check("basketball becomes available in inventory", Game.item_count("basketball") == 1)
 		lvl.queue_free()
 		await _frames(3)
-	var race: PackedScene = load(Game.level_info("race_koktobe").scene)
-	_check("koktobe scene", race != null)
-	if race:
+	for path in [Game.level_info("race_koktobe").scene, Game.MEDEU_RACE_SCENE]:
+		var race: PackedScene = load(path)
+		_check(path + " scene", race != null)
+		if not race:
+			continue
 		var lvl = race.instantiate()
 		add_child(lvl)
 		await _frames(5)
-		_check("koktobe track", lvl.track_len > 100.0)
-		_check("koktobe cars", lvl.cars.size() == 6)
+		_check(lvl.race_id + " track", lvl.track_len > 100.0)
+		_check(lvl.race_id + " cars", lvl.cars.size() == 6)
+		var ridges := get_tree().get_nodes_in_group("race_ridges")
+		_check(lvl.race_id + " ridges clear the road", not ridges.is_empty() and ridges.all(func(ridge):
+			return lvl._road_distance(ridge.position) >= lvl.ROAD_W * 0.5 + ridge.get_meta("footprint")))
 		lvl.queue_free()
 		await _frames(3)
 	var court = load(Game.level_info("basketball").scene).instantiate()

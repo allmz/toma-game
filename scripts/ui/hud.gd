@@ -18,7 +18,6 @@ var player: Node:
 
 var _hp_bar: Control
 var _hp_txt: Label
-var _super_bar: Control
 var _super_lbl: Label
 var _portrait: Control
 var _bueno_lbl: Label
@@ -60,16 +59,8 @@ func _ready() -> void:
 	_hp_txt.position = Vector2(140, 28)
 	card.add_child(_hp_txt)
 
-	_super_bar = FancyBar.new()
-	_super_bar.position = Vector2(132, 72)
-	_super_bar.size = Vector2(250, 20)
-	_super_bar.color_a = UIStyle.YELLOW
-	_super_bar.color_b = Color(1.0, 0.55, 0.3)
-	_super_bar.segments = 4
-	_super_bar.skew = 10.0
-	card.add_child(_super_bar)
-	_super_lbl = UIStyle.label("ТАНЕЦ", 15, UIStyle.YELLOW)
-	_super_lbl.position = Vector2(392, 68)
+	_super_lbl = UIStyle.label("ТАНЕЦ · X", 15, UIStyle.YELLOW)
+	_super_lbl.position = Vector2(137, 72)
 	card.add_child(_super_lbl)
 
 	# Bueno + оружие
@@ -299,10 +290,8 @@ func _process(delta: float) -> void:
 	_hp_bar.value = player.hp
 	_hp_txt.text = "%d" % ceili(maxf(player.hp, 0.0))
 	_hp_bar.pulse = player.hp < player.max_hp * 0.3
-	_super_bar.value = player.super_meter
-	var ready: bool = player.super_meter >= 100.0
-	_super_bar.pulse = ready
-	_super_lbl.text = ("ТАНЕЦ! " + ("R1" if Input.get_connected_joypads().size() > 0 else "X")) if ready else "ТАНЕЦ"
+	var dance_key := "RB" if not Input.get_connected_joypads().is_empty() else "X"
+	_super_lbl.text = ("СТОП ТАНЕЦ · " if player.dancing else "ТАНЕЦ · ") + dance_key
 	_portrait.ult = player.ult
 	_portrait.gnome = player.is_gnome
 	_portrait.gnome_left = player.gnome_timer

@@ -104,9 +104,10 @@ func _check_story() -> void:
 		for line: Array in lines:
 			if not ResourceLoader.exists("res://assets/story/voices/%s.mp3" % line[0]):
 				_fail("story", "missing voice: " + str(line[0]))
-	var expected := ["narrator", "phone", "tutorial_open", "bed_boss", "apashka", "loan", "class", "rematch", "sale", "match",
-		"bet", "slot", "safe", "bar", "shot", "song", "summit", "puff", "trash", "bed",
-		"goodnight", "heaven", "arch", "guards", "gnome", "god", "morning", "awake"]
+	var expected := ["narrator", "phone", "tutorial_open", "bed_boss", "next_yard", "apashka", "loan", "class", "next_race",
+		"rematch", "sale", "match", "next_court", "bet", "next_casino", "slot", "safe", "next_bar", "shot", "next_concert",
+		"song", "next_medeu", "next_exit_medeu", "puff", "trash", "bed", "goodnight", "next_sleep",
+		"heaven", "arch", "guards", "gnome", "god", "morning", "awake", "last_toma"]
 	var cursor := -1
 	for clip: String in expected:
 		cursor = _heard.find(clip, cursor + 1)
@@ -223,6 +224,9 @@ func _route(level) -> bool:
 			if is_instance_valid(enemy) and enemy.label_text == "Архангел":
 				if not await _fight(level, enemy, "normis"):
 					return false
+	if id == "heaven" and not level._boss_cleared:
+		print("HEAVEN_GATE_CLOSED guards=", level._guards_alive, " enemies=", get_tree().get_nodes_in_group("enemies").map(func(e): return [e.label_text, e.hp, e.global_position]))
+		return false
 	if not await _walk(level, Vector2(0, 73.5)) or not await _walk(level, Vector2(0, 80.0)):
 		return false
 	if id == "casino":

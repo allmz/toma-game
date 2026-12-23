@@ -71,7 +71,7 @@ func _run() -> void:
 	if not is_instance_valid(menu) or not Game.completed.has("heaven"):
 		_fail_preview("The post-credits scene did not complete.")
 		return
-	var expected := ["trash", "bed", "goodnight", "heaven", "arch", "guards", "gnome", "god", "morning", "awake"]
+	var expected := ["trash", "bed", "goodnight", "next_sleep", "heaven", "arch", "guards", "gnome", "god", "morning", "awake", "last_toma"]
 	if _clips != expected:
 		_fail_preview("Voice playback order: " + str(_clips))
 		return

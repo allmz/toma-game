@@ -1,5 +1,5 @@
 extends CharacterBody3D
-## Нормис: гоняется за Томой, бьёт при контакте. HP 3. Падает и роняет Bueno.
+## Нормис: гоняется за Томой, бьёт при контакте. Падает и роняет Bueno.
 ## Гнома не видит — возвращается домой.
 
 signal defeated
@@ -37,6 +37,12 @@ var _puppet: Node3D
 var _rig: Node3D             # Tripo-модель (RiggedCharacter), если есть
 var _squat := true
 var _punch_t := -1.0
+var bark_line := ""
+var bark_mixer: Node
+var _bark_in := randf_range(1.2, 3.2)
+var _limbs: Array[Node3D] = []
+var _styled_model: Node3D
+var _stride := 0.0
 
 var _player: Node3D
 var _home := Vector3.ZERO
@@ -72,10 +78,14 @@ func _ready() -> void:
 		return
 	_body.scale = Vector3.ONE * size
 	if visual_scene:
-		var visual := visual_scene.instantiate() as Node3D
-		visual.position.y = -0.85
-		visual.rotation.y = PI
-		_body.add_child(visual)
+		_styled_model = visual_scene.instantiate() as Node3D
+		_styled_model.position.y = -0.85
+		_styled_model.rotation.y = PI
+		_body.add_child(_styled_model)
+		for limb_name in ["ArmLeft", "ArmRight", "LegLeft", "LegRight"]:
+			var limb := _styled_model.find_child(limb_name, true, false) as Node3D
+			if limb:
+				_limbs.append(limb)
 		return
 	if _build_puppet(cap.height / size):
 		return
@@ -148,6 +158,28 @@ func _animate_roach(delta: float) -> void:
 	_body.position.y = absf(sin(_anim_t)) * (0.02 if moving else 0.0)
 
 
+func _animate_limbs(delta: float) -> void:
+	var speed := Vector2(velocity.x, velocity.z).length()
+	_stride += delta * (4.0 + speed * 2.0)
+	var stride := sin(_stride) * minf(speed * 0.11, 0.42)
+	var strike := clampf(1.0 - _punch_t / 0.25, 0.0, 1.0) if _punch_t >= 0.0 else 0.0
+	_limbs[0].rotation.x = stride
+	_limbs[1].rotation.x = -stride - strike * 1.35
+	if _limbs.size() == 4:
+		_limbs[2].rotation.x = -stride
+		_limbs[3].rotation.x = stride
+	else:
+		_styled_model.position.y = -0.77 + 0.10 * sin(_stride * 0.55)
+
+
+func _update_bark(delta: float) -> void:
+	if not bark_mixer or bark_line.is_empty():
+		return
+	_bark_in -= delta
+	if _bark_in <= 0.0:
+		_bark_in = randf_range(14.0, 20.0) if bark_mixer.say_mob(bark_line) else 1.0
+
+
 func _physics_process(delta: float) -> void:
 	if _player == null:
 		_player = get_tree().get_first_node_in_group("player")
@@ -167,6 +199,8 @@ func _physics_process(delta: float) -> void:
 		var hv := Vector2(velocity.x, velocity.z).length()
 		_puppet.move_speed = 0.0 if _stun > 0.0 else hv
 		_puppet.airborne = not is_on_floor() and velocity.y > 1.0
+	elif _limbs.size() >= 2:
+		_animate_limbs(delta)
 	elif _mat and _flash > 0.0:
 		_flash -= delta
 		_mat.albedo_color = Color(1, 1, 1)
@@ -183,6 +217,7 @@ func _physics_process(delta: float) -> void:
 	if _calm <= 0.0 and _player and not _player.is_gnome and global_position.distance_to(_player.global_position) < notice:
 		target = _player.global_position
 		chasing = true
+		_update_bark(delta)
 	_was_chasing = chasing
 	_squat = not chasing and global_position.distance_to(_home) < 1.0
 	if _puppet:
@@ -214,6 +249,8 @@ func _physics_process(delta: float) -> void:
 				elif _puppet:
 					_puppet.punch()
 					_punch_t = 0.18    # урон — в момент выноса кулака
+				elif _limbs.size() >= 2:
+					_punch_t = 0.25
 				else:
 					_player.take_damage(damage, _player.global_position - global_position)
 	else:
@@ -242,7 +279,7 @@ func add_rig_prop(scene: PackedScene, bone: String, offset: Vector3) -> void:
 		_rig.attach_prop(scene, bone, offset)
 
 
-## Замереть (супер-ульта Томы): не двигается и не бьёт.
+## Временно останавливает врага и сбрасывает замах.
 func freeze(t: float) -> void:
 	_frozen = t
 	_stun = maxf(_stun, t)

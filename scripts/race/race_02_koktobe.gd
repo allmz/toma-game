@@ -31,7 +31,8 @@ func _build_scenery() -> void:
 	var pole := Util.make_mat(Color(0.22, 0.26, 0.32))
 	var head := Util.glow_mat(Color(0.72, 0.86, 1.0), 2.5)
 	for i in 9:
-		_cone(Vector3(-180 + i * 45.0, 0, -190 - (i % 3) * 12), 58.0, 38.0 + (i * 11) % 44, ridge, 5)
+		var ridge_pos := Vector3(-180 + i * 45.0, 0, -270 - (i % 3) * 12)
+		_cone(_beyond_road(ridge_pos, Vector3.FORWARD, 58.0), 58.0, 38.0 + (i * 11) % 44, ridge, 5)
 	var d := 0.0
 	var index := 0
 	var trees: Array[Transform3D] = []
@@ -41,12 +42,12 @@ func _build_scenery() -> void:
 		var side := Vector3(tangent.z, 0, -tangent.x)
 		for sign in [-1, 1]:
 			var base: Vector3 = p + side * sign * (16.0 + (index % 3) * 2.3)
-			if base.distance_to(track.sample_baked(track.get_closest_offset(base))) > 10.0:
-				var scale_factor := 1.25 + (index % 5) * 0.17
+			var scale_factor := 1.25 + (index % 5) * 0.17
+			if _road_distance(base) >= ROAD_W * .5 + 1.5 + 3.2 * scale_factor:
 				var tree_basis := Basis(Vector3.UP, index * 0.77).scaled_local(Vector3.ONE * scale_factor)
 				trees.append(Transform3D(tree_basis, base))
 		if index % 3 == 0:
-			var base := p + side * 8.55
+			var base := _beyond_road(p + side * 8.55, side, .6)
 			var post := Util.cylinder(0.1, 5.4, Color.WHITE, base + Vector3.UP * 2.7)
 			post.material_override = pole
 			add_child(post)
@@ -62,11 +63,25 @@ func _build_scenery() -> void:
 		d += 8.0
 		index += 1
 	_add_spruces(trees)
-	var tower := Util.cylinder(0.95, 51.0, Color(0.36, 0.39, 0.48), Vector3(105, 25.5, -136))
+	var tower_base := _beyond_road(Vector3(105, 0, -136), Vector3.RIGHT, 4.0)
+	var tower := Util.cylinder(0.95, 51.0, Color(0.36, 0.39, 0.48), tower_base + Vector3.UP * 25.5)
 	add_child(tower)
-	var deck := Util.cylinder(3.8, 2.4, Color(0.33, 0.42, 0.53), Vector3(105, 40, -136))
+	var deck := Util.cylinder(3.8, 2.4, Color(0.33, 0.42, 0.53), tower_base + Vector3.UP * 40.0)
 	deck.material_override = head
 	add_child(deck)
+
+
+func _road_distance(point: Vector3) -> float:
+	var ground := Vector3(point.x, 0, point.z)
+	return ground.distance_to(track.get_closest_point(ground))
+
+
+func _beyond_road(origin: Vector3, outward: Vector3, footprint: float) -> Vector3:
+	var at := origin
+	var clearance: float = ROAD_W * 0.5 + footprint + 1.6
+	while _road_distance(at) < clearance:
+		at += outward * 2.0
+	return at
 
 
 func _add_spruces(placements: Array[Transform3D]) -> void:
@@ -96,4 +111,6 @@ func _cone(base: Vector3, radius: float, height: float, material: Material, side
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.position = base + Vector3.UP * height * 0.5
+	node.add_to_group("race_ridges")
+	node.set_meta("footprint", radius)
 	add_child(node)

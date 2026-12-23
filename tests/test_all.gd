@@ -216,7 +216,7 @@ func test_combat() -> void:
 	p.try_heal()
 	check("heal spends bueno", Game.bueno == 4 and p.hp > 50.0, "%d %s" % [Game.bueno, p.hp])
 	# гном неуязвим
-	p.ult = 100.0
+	check("gnome is charged from spawn", p.ult == 100.0)
 	p._toggle_gnome()
 	var hp1 = p.hp
 	p._hurt_cd = 0.0
@@ -229,13 +229,21 @@ func test_combat() -> void:
 	e.hp = 10.0; e.max_hp = 10.0
 	e._calm = 99.0
 	await frames(5)
-	p.super_meter = 100.0
 	p.try_super()
 	check("dance started", p.dancing)
 	check("super uses samba", p.model._locked == "samba")
 	await frames(400)
 	check("dance finished", not p.dancing and p.controls_enabled)
 	check("dance dealt 20% max hp", is_equal_approx(e.hp, 8.0), e.hp)
+	p.try_super()
+	check("can dance again immediately", p.dancing)
+	check("dance plays Toma's new voice", lvl.barks._voice.stream.resource_path.ends_with("/dance_toma.mp3"))
+	p.try_super()
+	check("pressing dance again cancels it", not p.dancing and p.controls_enabled)
+	p.try_super()
+	p._hurt_cd = 0.0
+	p.take_damage(10.0, Vector3.FORWARD)
+	check("taking damage cancels dance", not p.dancing and p.controls_enabled)
 	# крафт
 	Game.add_item("stick", 1); Game.add_item("nails", 5); Game.add_item("tape", 1)
 	check("can craft nail stick", Game.can_craft("nail_stick"))

@@ -19,7 +19,7 @@ const MODEL := "res://assets/models/people/apashka.glb"
 const RiggedCharacter = preload("res://scripts/characters/rigged_character.gd")
 const TRIPO := "res://assets/characters/apashka.glb"
 
-const MAX_HP := 22.0
+const MAX_HP := 33.0
 const TIER := "ОПАСНЫЙ"
 const LEVEL := 3
 const GRAVITY := 28.0
@@ -212,7 +212,7 @@ func _physics_process(delta: float) -> void:
 		Act.SLAP:
 			if _act_t <= 0.15 and _act_t + delta > 0.15:
 				if dist < 2.1:
-					_player.take_damage(16.0 if angry else 13.0, to)
+					_player.take_damage(19.0 if angry else 16.0, to)
 					_bubble.text = "*ШЛЁП*"
 			if _act_t <= 0.0:
 				_set_act(Act.RECOVER, 0.45 if angry else 0.7)
@@ -243,7 +243,7 @@ func _physics_process(delta: float) -> void:
 			velocity.z = _charge_dir.z * 10.5
 			if not _charge_hit and dist < 1.5:
 				_charge_hit = true
-				_player.take_damage(20.0, to + _charge_dir)
+				_player.take_damage(24.0, to + _charge_dir)
 			if _act_t <= 0.0 or (get_slide_collision_count() > 0 and _hit_wall()):
 				_charges_left -= 1
 				if _charges_left > 0:
@@ -305,7 +305,7 @@ func _slipper_mesh() -> Node3D:
 func _throw_slipper(side: float) -> void:
 	var p := Projectile.new()
 	p.mesh = _slipper_mesh()
-	p.damage = 10.0
+	p.damage = 12.0
 	p.fall_gravity = 14.0
 	var from := global_position + Vector3(0, 1.2, 0)
 	var lead: Vector3 = Vector3(_player.velocity.x, 0, _player.velocity.z) * 0.45
@@ -328,7 +328,7 @@ func _slipper_rain(n: int) -> void:
 		var m := AoeMarker.new()
 		m.radius = 1.5
 		m.delay = 1.1 + i * 0.12
-		m.damage = 12.0
+		m.damage = 15.0
 		m.color = Color(1.0, 0.35, 0.2)
 		get_parent().add_child(m)
 		m.global_position = _ground(base + off)

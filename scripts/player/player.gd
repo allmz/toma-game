@@ -47,22 +47,21 @@ const CROUCH_HEIGHT := 1.0
 var spawn_point := Vector3.ZERO
 var max_hp := 100.0
 var hp := 100.0
-var ult := 0.0
+var ult := 100.0
 var ult_passive := 4.0           # ед./сек; на уровнях можно поменять
 var is_gnome := false
 var gnome_timer := 0.0
 var grinding := false
 var controls_enabled := true
 var external_velocity := Vector3.ZERO   # толкает/тянет извне (боссы, ветер); сбрасывается каждый кадр
-var super_meter := 0.0           # 0..100 — «бразильский танец» (R1 / X)
 var dancing := false
 var rolling: bool:
 	get:
 		return _roll_t > 0.0
-## Неуязвима: перекат (i-frames), гном-ульта, танец
+## Неуязвимость во время переката и превращения в гнома.
 var invulnerable: bool:
 	get:
-		return _roll_iframe > 0.0 or is_gnome or dancing
+		return _roll_iframe > 0.0 or is_gnome
 
 var crouching := false
 var _cs: CollisionShape3D
@@ -239,7 +238,7 @@ func _physics_process(delta: float) -> void:
 		start_roll()
 	if controls_enabled and Input.is_action_just_pressed("heal"):
 		try_heal()
-	if controls_enabled and Input.is_action_just_pressed("super"):
+	if (controls_enabled or dancing) and Input.is_action_just_pressed("super"):
 		try_super()
 
 	external_velocity = Vector3.ZERO
@@ -516,7 +515,7 @@ func take_damage(amount: float, from_dir: Vector3) -> void:
 		return
 	if _hurt_cd > 0.0:
 		return
-	add_super(3.0)
+	stop_dance()
 	_hurt_cd = 0.8
 	var armor := 0.05 * (int(Game.item_count("sweatshirt") > 0) + int(Game.item_count("gold_chain") > 0))
 	hp -= amount * (1.0 - armor)
@@ -707,9 +706,8 @@ func _update_roll_visual() -> void:
 
 
 func _perfect_dodge() -> void:
-	## Увернулась в последний момент: замедление времени и бонус к танцу.
+	## Увернулась в последний момент: время ненадолго замедляется.
 	_perfect_used = true
-	add_super(8.0)
 	message.emit("Идеальный уворот!")
 	Engine.time_scale = 0.35
 	await get_tree().create_timer(0.35, true, false, true).timeout
@@ -738,20 +736,12 @@ func try_heal() -> void:
 
 # ---------------------------------------------------------------- супер-ульта: танец
 
-func add_super(v: float) -> void:
-	if not dancing:
-		super_meter = minf(super_meter + v, 100.0)
-
-
 func try_super() -> void:
-	if dancing or is_gnome or grinding:
+	if dancing:
+		stop_dance()
 		return
-	if super_meter < 100.0:
-		message.emit("Танец ещё не готов (%d%%)" % int(super_meter))
+	if is_gnome or grinding or rolling or not is_on_floor():
 		return
-	if not is_on_floor():
-		return
-	super_meter = 0.0
 	dancing = true
 	controls_enabled = false
 	velocity = Vector3.ZERO
@@ -767,9 +757,13 @@ func _on_dance_finished() -> void:
 	_dance = null
 
 
-func respawn() -> void:
-	if _dance and is_instance_valid(_dance):
+func stop_dance() -> void:
+	if is_instance_valid(_dance):
 		_dance.stop()
+
+
+func respawn() -> void:
+	stop_dance()
 	_roll_t = 0.0
 	_force_exit_gnome()
 	grinding = false

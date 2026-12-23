@@ -548,12 +548,10 @@ func _on_ambush(_p: Node) -> void:
 		_ambush_walls.append(w)
 	for spec in [[Vector3(-3, 1, 72), Color(0.2, 0.25, 0.5)], [Vector3(3, 1, 73), Color(0.55, 0.15, 0.15)],
 			[Vector3(0, 1, 76), Color(0.1, 0.1, 0.12)], [Vector3(-5, 1, 68), Color(0.55, 0.15, 0.15)]]:
-		var e := add_normis(spec[0], "", spec[1])
-		e.hp = 4.0
-		e.max_hp = 4.0
+		var e := add_normis(spec[0], "", spec[1], 1.0, "repair_worker" if spec[1].r > 0.3 else "")
 		e.chase_radius = 20.0
 		e.speed_chase = 4.4
-		e.damage = 12.0
+		e.damage = 15.0
 		e._calm = 0.6
 		_ambush_left += 1
 		e.defeated.connect(_on_ambush_dead)
@@ -622,15 +620,13 @@ func _build_construction() -> void:
 	add_checkpoint(Vector3(0, 1.5, 101), Vector3(8, 3, 3))
 	for spec in [[Vector3(6, 1, 115), Color(0.55, 0.15, 0.15)], [Vector3(-3, 1, 129), Color(0.2, 0.25, 0.5)],
 			[Vector3(11, 1, 128), Color(0.1, 0.1, 0.12)]]:
-		var e := add_normis(spec[0], "", spec[1])
-		e.hp = 4.0
-		e.max_hp = 4.0
+		add_normis(spec[0], "", spec[1], 1.0, "repair_worker")
 	for p in [Vector3(-18, 0.12, 104), Vector3(18, 0.12, 138), Vector3(-18, 0.12, 137)]:
 		add_prop(Y + "bush", p, Vector3.ONE, randf() * 360.0, false)
 
 	# выход: остановка за забором
 	add_prop(V + "bus_stop", Vector3(0, 0, 147.0), Vector3(4.0, 2.7, 1.6), 180.0)
-	add_sign(Vector3(0, 3.4, 146.0), "ОСТАНОВКА → РЕХАБ", 36)
+	add_sign(Vector3(0, 3.4, 146.0), "ОСТАНОВКА · БЫСТРО ДЕНЬГИ →", 36)
 	add_trigger(Vector3(0, 1.5, 146.0), Vector3(5, 3, 3), func(_p: Node) -> void: complete_level("ДВОР ПРОЙДЕН!"))
 	# дальние дома за стройкой
 	_panelka(Vector3(0, 0, 162), 70.0, -1, 9, false, Color(0.82, 0.88, 1.0), Color(0.95, 0.45, 0.6))

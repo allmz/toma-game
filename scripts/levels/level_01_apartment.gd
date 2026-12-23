@@ -505,8 +505,8 @@ func _on_living_enter(_p: Node) -> void:
 func _spawn_wave(points: Array) -> void:
 	for p in points:
 		var e := _add_tutorial_roach(p, 0.42)
-		e.hp = 2.0
-		e.max_hp = 2.0
+		e.hp = 4.0
+		e.max_hp = 4.0
 		e.chase_radius = 12.0
 		e._calm = 0.3
 		e.return_on_fall = true
@@ -630,8 +630,6 @@ func _build_stairwell() -> void:
 	add_item("nails", Vector3(1.5, FLOOR_Y[1] + 0.3, 13.0), 2)
 	add_sign(Vector3(1.9, FLOOR_Y[1] + 2.5, 14.9), "ТИШИНА! ИДЁТ РЕМОНТ", 26)
 	var sosed := add_normis(Vector3(2.6, FLOOR_Y[1] + 1.0, 13.6), "", Color(0.55, 0.15, 0.15))
-	sosed.hp = 4.0
-	sosed.max_hp = 4.0
 	sosed.chase_radius = 7.0
 	add_checkpoint(Vector3(2.0, FLOOR_Y[1] + 1.2, 13.0), Vector3(2.8, 2.4, 3.6))
 	add_bueno_line(Vector3(6.2, -4.0, 14.25), Vector3(4.0, -5.2, 14.25), 4)
@@ -639,7 +637,7 @@ func _build_stairwell() -> void:
 	add_prop(M + "mailboxes", Vector3(0.75, FLOOR_Y[2] + 1.4, 12.6), Vector3.ONE, 90.0, false)
 	add_prop(M + "radiator", Vector3(3.3, FLOOR_Y[2], 14.85), Vector3(0.8, 0.7, 0.1), 180.0)
 	for p in [Vector3(1.4, FLOOR_Y[2] + 1.0, 14.0), Vector3(3.0, FLOOR_Y[2] + 1.0, 12.0)]:
-		var e := add_normis(p, "", Color(0.2, 0.25, 0.5))
+		var e := add_normis(p, "", Color(0.2, 0.25, 0.5), 1.0, "courtyard_local")
 		e.chase_radius = 6.0
 	add_item("seeds", Vector3(2.2, FLOOR_Y[2] + 0.3, 11.6))
 	# доска объявлений над батареей, рисунок мелом под лестницей, кошка Мурка на площадке

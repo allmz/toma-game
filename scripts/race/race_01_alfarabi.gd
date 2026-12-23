@@ -725,9 +725,10 @@ func _on_player_finished() -> void:
 	else:
 		_lbl_big.text = "%d МЕСТО" % place
 		_lbl_msg.text = "Гонка пройдена"
-	await get_tree().create_timer(4.0).timeout
+	await get_tree().create_timer(0.85 if story else 4.0).timeout
 	if story:
 		await story.play(race_id + ".end")
+		await story.fade(1.0, 0.55)
 	_continue_after_race()
 
 

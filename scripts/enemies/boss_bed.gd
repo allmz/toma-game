@@ -11,7 +11,7 @@ const Util = preload("res://scripts/core/util.gd")
 const Projectile = preload("res://scripts/objects/projectile.gd")
 const AoeMarker = preload("res://scripts/objects/aoe_marker.gd")
 
-const MAX_HP := 16.0
+const MAX_HP := 24.0
 const TIER := "ИЗИ"
 const LEVEL := 1
 const ROOM := Rect2(-1.6, -1.2, 3.2, 2.8)      # куда кровать может прыгать (x, z)
@@ -175,7 +175,7 @@ func _physics_process(delta: float) -> void:
 			if not _player.is_gnome:
 				_player.external_velocity += to_bed.normalized() * (4.6 if _angry() else 3.6)
 			if dist < 2.3:
-				_player.take_damage(15.0, -to_bed)
+				_player.take_damage(18.0, -to_bed)
 				said.emit("«Ляг, полежи»... Тома еле вырвалась!")
 			if _t <= 0.0:
 				_set_state(State.PILLOWS)
@@ -211,7 +211,7 @@ func _start_slam() -> void:
 	var m := AoeMarker.new()
 	m.radius = 2.1 * _scale
 	m.delay = SLAM_TIME
-	m.damage = 22.0
+	m.damage = 26.0
 	m.color = Color(1.0, 0.3, 0.45)
 	get_parent().add_child(m)
 	m.global_position = _slam_to + Vector3(0, 0.02, 0)
@@ -244,7 +244,7 @@ func _throw_pillow() -> void:
 	var p := Projectile.new()
 	var mesh := Util.box(Vector3(0.6, 0.18, 0.4), Color(1, 0.97, 0.94))
 	p.mesh = mesh
-	p.damage = 10.0
+	p.damage = 12.0
 	var from := global_position + Vector3(0, 1.6, -0.6)
 	var target: Vector3 = _player.global_position + Vector3(_player.velocity.x, 0, _player.velocity.z) * 0.6
 	var t := 1.0
@@ -258,7 +258,7 @@ func _throw_pillow() -> void:
 		for side in [-1.6, 1.6]:
 			var q := Projectile.new()
 			q.mesh = Util.box(Vector3(0.6, 0.18, 0.4), Color(1, 0.97, 0.94))
-			q.damage = 8.0
+			q.damage = 10.0
 			q.fall_gravity = 12.0
 			q.velocity = Projectile.aim(from, target + right * side, t, q.fall_gravity)
 			get_parent().add_child(q)

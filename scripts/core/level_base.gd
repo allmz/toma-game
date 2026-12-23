@@ -2,6 +2,7 @@ extends Node3D
 ## Базовый класс уровня: окружение, Тома, HUD, пауза и хелперы для сборки уровня из плейсхолдеров.
 ## Уровень наследует этот скрипт и переопределяет build().
 
+const Barks = preload("res://scripts/audio/barks.gd")
 const StageAudio = preload("res://scripts/audio/stage_audio.gd")
 const Campaign = preload("res://scripts/story/campaign.gd")
 const Util = preload("res://scripts/core/util.gd")
@@ -28,6 +29,23 @@ var hud: CanvasLayer
 var completed := false
 var story: CanvasLayer
 var stage_audio: Node
+var barks: Node
+
+# Model, voice clip, health, melee damage.
+const STREET_ENEMIES := {
+	"apartment": ["repair_worker", "mob_stay", 8.0, 12.0],
+	"yard": ["courtyard_local", "mob_stay", 9.0, 14.0],
+	"loans": ["loan_clerk", "mob_loan", 9.0, 14.0],
+	"turan": ["campus_student", "mob_class", 10.0, 14.0],
+	"mall": ["mall_guard", "mob_sale", 11.0, 15.0],
+	"pc_club": ["club_player", "mob_game", 10.0, 15.0],
+	"basketball": ["court_referee", "mob_bet", 11.0, 16.0],
+	"casino": ["casino_host", "mob_slots", 12.0, 16.0],
+	"karaoke": ["karaoke_guest", "mob_drink", 11.0, 16.0],
+	"concert": ["stage_crew", "mob_stage", 12.0, 16.0],
+	"medeu": ["mountain_shade", "mob_stay", 12.0, 17.0],
+	"heaven": ["sky_sentinel", "mob_sky", 13.0, 17.0],
+}
 
 var _movers: Array = []
 var _time := 0.0
@@ -47,6 +65,8 @@ func _ready() -> void:
 	hud.boss_started.connect(stage_audio.start_combat)
 	hud.boss_ended.connect(stage_audio.stop_combat)
 	add_child(PauseScript.new())
+	barks = Barks.new()
+	add_child(barks)
 	build()
 	_flush_instances()
 	_optimize_meshes()
@@ -98,16 +118,20 @@ func complete_level(text := "УРОВЕНЬ ПРОЙДЕН!") -> void:
 	if completed:
 		return
 	completed = true
+	player.stop_dance()
 	player.controls_enabled = false
+	barks.stop()
 	if story:
 		await play_ending()
-	Game.complete_level(level_id)
-	if story and level_id in ["medeu", "heaven"]:
+		Game.complete_level(level_id)
+		if level_id not in ["medeu", "heaven"]:
+			await story.fade(1.0, 0.55)
 		Game.continue_campaign(level_id, true)
 		return
+	Game.complete_level(level_id)
 	hud.show_big(text, 3.0)
 	await get_tree().create_timer(3.0, false).timeout
-	Game.continue_campaign(level_id, story != null)
+	Game.continue_campaign(level_id, false)
 
 
 func play_opening() -> void:
@@ -445,7 +469,7 @@ func add_bueno_line(a: Vector3, b: Vector3, count: int) -> void:
 		add_bueno(a.lerp(b, float(i) / maxf(count - 1, 1)))
 
 
-func add_normis(pos: Vector3, label := "нормис", color := Color(0.85, 0.32, 0.3), size := 1.0) -> Node:
+func add_normis(pos: Vector3, label := "нормис", color := Color(0.85, 0.32, 0.3), size := 1.0, variant := "") -> Node:
 	var e := NormisScript.new()
 	e.position = pos
 	e.label_text = label
@@ -453,7 +477,14 @@ func add_normis(pos: Vector3, label := "нормис", color := Color(0.85, 0.32
 	e.size = size
 	if size >= 0.7:
 		e.drops = {"seeds": 0.35, "nails": 0.25, "bolts": 0.15}
-	if size < 0.7:
+		var style: Array = STREET_ENEMIES.get(level_id, STREET_ENEMIES.yard)
+		var model_id: String = style[0] if variant.is_empty() else variant
+		e.visual_scene = load("res://assets/models/enemies/%s.glb" % model_id)
+		e.bark_line = style[1]
+		e.bark_mixer = barks
+		e.hp = style[2]
+		e.damage = style[3]
+	else:
 		e.hp = 1
 		e.damage = 5.0
 		e.chase_radius = 4.0

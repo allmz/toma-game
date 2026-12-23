@@ -4,10 +4,25 @@ const ALMAZ_GOD = preload("res://assets/models/routes/almaz_god.glb")
 const WAKA = preload("res://assets/models/items/vaka.glb")
 const AoeMarker = preload("res://scripts/objects/aoe_marker.gd")
 const RouteDressing = preload("res://scripts/levels/route_dressing.gd")
-const HEADSET = preload("res://assets/models/scenery/monitor_headset.glb")
-const APRON = preload("res://assets/models/scenery/bartender_apron.glb")
-const WINGS = preload("res://assets/models/routes/angel_wings.glb")
-const HALO = preload("res://assets/models/routes/angel_halo.glb")
+const ARENA_MODELS := {
+	"mall": preload("res://assets/models/enemies/consultant.glb"),
+	"pc_club": preload("res://assets/models/enemies/cyber_champion.glb"),
+	"casino": preload("res://assets/models/routes/slot.glb"),
+	"karaoke": preload("res://assets/models/enemies/bartender.glb"),
+	"medeu": WAKA,
+	"heaven": preload("res://assets/models/enemies/sky_archangel.glb"),
+}
+const ARENA_VOICES := {"turan": "symbat", "basketball": "aruzhan", "concert": "amina"}
+const DEPARTURES := {
+	"loans": ["ВЫХОД К ТУРАНУ", Color(0.40, 0.72, 0.95)],
+	"turan": ["ПАРКОВКА", Color(0.35, 0.85, 0.78)],
+	"mall": ["ПРОХОД К КОМПЬЮТЕРНОМУ КЛУБУ", Color(0.32, 0.81, 0.88)],
+	"pc_club": ["ВЫХОД К ПЛОЩАДКЕ", Color(1.0, 0.63, 0.34)],
+	"basketball": ["ПОДПОЛЬНОЕ КАЗИНО", Color(0.87, 0.49, 0.88)],
+	"casino": ["ВЫЕЗД НА КОК-ТОБЕ", Color(0.97, 0.74, 0.38)],
+	"karaoke": ["ПРОХОД НА КОНЦЕРТ", Color(0.45, 0.87, 0.86)],
+	"concert": ["ВЫЕЗД НА МЕДЕУ", Color(0.62, 0.84, 0.75)],
+}
 ## Игровые маршруты для локаций 3–4 и 6–14. Каждый вариант имеет собственную
 ## геометрию, цвет, препятствия, арену и сюжет.
 
@@ -60,6 +75,8 @@ var _cfg: Dictionary
 var _gate: StaticBody3D
 var _boss: CharacterBody3D
 var _boss_started := false
+var _taunt_in := 0.85
+var _taunt_index := 1
 var _lecture_index := 0
 var _visited_lectures: Array[bool] = [false, false, false]
 var _lecture_indicator: Node3D
@@ -116,8 +133,6 @@ func build() -> void:
 	for spec in [[-2.5, 12], [3.5, 31], [-3.0, 49]]:
 		var enemy = add_normis(Vector3(spec[0], _ground_y(spec[1]) + 1.2, spec[1]), _cfg.enemy, accent.darkened(0.18), 1.0)
 		enemy.chase_radius = 9.0
-		if route_id == "pc_club":
-			enemy.add_rig_prop(HEADSET, "mixamorig_Head", Vector3(0, 0.07, 0.0))
 	for z in [6, 10, 24, 28, 43, 47, 61, 85]:
 		add_bueno(Vector3(0, _ground_y(z) + 0.8, z))
 	var arena := _ground_y(68.0)
@@ -135,7 +150,11 @@ func build() -> void:
 	RouteDressing.new().build(self, route_id, accent)
 	add_trigger(Vector3(0, arena + 2.4, 62), Vector3(18, 7, 3), _start_boss, route_id != "turan")
 	add_trigger(Vector3(0, arena + 1.5, 79), Vector3(16, 3, 3), _passed_arena_gate)
-	add_trigger(Vector3(0, arena + 2.4, 91), Vector3(16, 7, 5), _finish_route, false)
+	var exit_width := 16.0
+	if DEPARTURES.has(route_id):
+		_build_departure(wall_mat)
+		exit_width = 5.0
+	add_trigger(Vector3(0, arena + 2.4, 91), Vector3(exit_width, 7, 4), _finish_route, false)
 	_arena_objective = add_objective(Vector3(0, arena, 70))
 	_arena_objective.visible = route_id != "turan"
 	_exit_objective = add_objective(Vector3(0, arena, 76))
@@ -213,7 +232,8 @@ func _build_shell(wall: Material, trim: Material) -> void:
 				add_box(Vector3(side * 6.8, _ground_y(z) + 0.42, z), Vector3(0.25, 0.84, 4.7), trim)
 		add_box(Vector3(side * 8.85, _ground_y(70) + 2.6, 78), Vector3(0.65, 5.2, 36), wall)
 	add_box(Vector3(0, 2.3, -0.3), Vector3(19, 4.6, 0.5), wall)
-	add_box(Vector3(0, _ground_y(96) + 2.3, 96.3), Vector3(19, 4.6, 0.5), wall)
+	if not DEPARTURES.has(route_id):
+		add_box(Vector3(0, _ground_y(96) + 2.3, 96.3), Vector3(19, 4.6, 0.5), wall)
 	if not outdoor:
 		_build_room_dividers(wall, trim)
 
@@ -240,6 +260,13 @@ func _physics_process(delta: float) -> void:
 		_call_cooldown -= delta
 		if _call_cooldown <= 0.0 and player.global_position.z >= 60.0:
 			_cast_boss_attack()
+		if ARENA_VOICES.has(route_id) and player.global_position.distance_to(_boss.global_position) < 14.0:
+			_taunt_in -= delta
+			if _taunt_in <= 0.0:
+				var clip := "%s_taunt_%d" % [ARENA_VOICES[route_id], _taunt_index]
+				if barks.say(clip):
+					_taunt_index = 3 - _taunt_index
+					_taunt_in = 3.6
 	_update_ball_return()
 	_update_smoke(delta)
 
@@ -326,6 +353,58 @@ func _build_theme(accent: Color) -> void:
 			_build_god()
 
 
+func _build_departure(wall: Material) -> void:
+	var destination: Array = DEPARTURES[route_id]
+	var color: Color = destination[1]
+	var ground := _ground_y(91.0)
+	var pavement := tex_mat("res://assets/textures/v2/concrete_albedo.png", 1.0, color.darkened(0.48))
+	add_box(Vector3(0, ground - 0.07, 91), Vector3(4.8, 0.16, 10.0), pavement)
+	add_box(Vector3(0, ground - 0.23, 98.5), Vector3(5.3, 0.45, 5.3), pavement)
+	_exit_arch(Vector3(0, ground, 91.7), color.darkened(0.64), color)
+	for side in [-1, 1]:
+		add_box(Vector3(side * 5.95, ground + 2.25, 92.0), Vector3(6.6, 4.5, 0.55), wall)
+		add_box(Vector3(side * 2.75, ground + 1.75, 96.5), Vector3(0.28, 3.5, 8.6), wall)
+		for z in [89.0, 93.3, 97.2]:
+			add_deco(Util.box(Vector3(0.10, 0.10, 1.10), color), Vector3(side * 2.1, ground + 0.06, z))
+			add_light(Vector3(side * 2.05, ground + 1.0, z), color, 0.95, 3.8)
+	var panel := Util.make_mat(Color(0.075, 0.09, 0.14))
+	add_box(Vector3(0, ground + 4.14, 91.55), Vector3(4.9, 0.62, 0.20), panel)
+	var sign := add_sign(Vector3(0, ground + 4.14, 91.43), destination[0], 38)
+	sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	sign.rotation.y = PI
+	sign.pixel_size = 0.008
+	sign.modulate = color.lightened(0.59)
+	add_box(Vector3(0, ground - 0.24, 104), Vector3(12.0, 0.45, 6.0), pavement)
+	match route_id:
+		"loans":
+			for side in [-1, 1]:
+				add_instanced("life/pot_aloe", Vector3(side * 2.0, ground, 98.8))
+			add_box(Vector3(0, ground + 2.8, 104), Vector3(9.0, 5.6, 0.6), wall)
+			add_sign(Vector3(0, ground + 2.6, 103.65), "TURAN", 65)
+		"turan", "casino", "concert":
+			for side in [-1, 1]:
+				add_deco(Util.box(Vector3(.11, .022, 5.0), Color(0.88, 0.93, 0.92)), Vector3(side * 1.6, ground + .012, 101.6))
+			for z in [99.0, 102.4, 105.8]:
+				add_deco(Util.box(Vector3(.09, .022, 1.45), Color(0.96, 0.84, 0.50)), Vector3(0, ground + .012, z))
+			for x in [-3.35, 3.35]:
+				add_box(Vector3(x, ground + 0.52, 103), Vector3(.18, 1.04, 5.0), panel)
+		"mall":
+			for side in [-1, 1]:
+				_prop("pc", Vector3(side * 2.8, ground, 101), side * 36.0)
+		"pc_club":
+			_prop("court", Vector3(0, ground, 104))
+			add_deco(Util.box(Vector3(5.0, 0.02, 0.08), Color(0.92, 0.89, 0.82)), Vector3(0, ground + 0.01, 102))
+		"basketball":
+			for side in [-1, 1]:
+				_prop("slot", Vector3(side * 2.05, ground, 100), 180.0 + side * 25.0)
+			add_box(Vector3(0, ground + 2.2, 106), Vector3(9.0, 4.4, .45), panel)
+		"karaoke":
+			for side in [-1, 1]:
+				_prop("speaker", Vector3(side * 2.0, ground, 100))
+			add_box(Vector3(0, ground + .22, 105.1), Vector3(7.5, .44, 3.0), panel)
+			add_light(Vector3(0, ground + 2.0, 103), color, 2.0, 7.0)
+
+
 func _exit_arch(pos: Vector3, stone: Color, lintel: Color) -> void:
 	for x in [-2.6, 2.6]:
 		add_box(pos + Vector3(x, 2.5, 0), Vector3(0.55, 5.0, 0.55), stone)
@@ -342,27 +421,25 @@ func _build_boss(accent: Color) -> void:
 	var rig_ids := {"loans": "collector", "turan": "symbat", "basketball": "aruzhan", "concert": "amina"}
 	if rig_ids.has(route_id):
 		_boss.rig_id = rig_ids[route_id]
-	if route_id == "casino":
-		_boss.visual_scene = preload("res://assets/models/routes/slot.glb")
-	elif route_id == "medeu":
-		_boss.visual_scene = WAKA
-	elif route_id == "heaven":
+	_boss.visual_scene = ARENA_MODELS.get(route_id)
+	if route_id == "heaven":
 		_boss.damage_filter = _heaven_damage
-	var health := {"loans": 18.0, "turan": 22.0, "medeu": 30.0, "heaven": 36.0}
-	_boss.hp = health.get(route_id, 24.0)
+	var health := {"loans": 29.0, "turan": 34.0, "basketball": 38.0, "concert": 42.0, "medeu": 45.0, "heaven": 54.0}
+	_boss.hp = health.get(route_id, 36.0)
 	_boss.max_hp = _boss.hp
-	_boss.damage = 12.0
-	_boss.speed_chase = 3.0 if _boss.visual_scene else 4.0
+	_boss.damage = 18.0 if route_id in ["concert", "medeu", "heaven"] else 16.0
+	_boss.speed_chase = 3.0 if route_id in ["casino", "medeu"] else 4.0
 	_boss.chase_radius = 0.0
 	_boss.drop_bueno = 6
 	_boss.return_on_fall = true
 	add_child(_boss)
-	if route_id == "pc_club":
-		_boss.add_rig_prop(HEADSET, "mixamorig_Head", Vector3(0, 0.07, 0.0))
-	elif route_id == "karaoke":
-		_boss.add_rig_prop(APRON, "mixamorig_Spine1", Vector3(0, -0.06, -0.035))
-	elif route_id == "heaven":
-		_dress_angel(_boss)
+	match route_id:
+		"turan":
+			_boss.add_rig_prop(preload("res://assets/models/enemies/symbat_badge.glb"), "mixamorig_Spine2", Vector3(0, 0.04, -0.10))
+		"basketball":
+			_boss.add_rig_prop(preload("res://assets/models/enemies/aruzhan_band.glb"), "mixamorig_Head", Vector3(0, 0.13, 0))
+		"concert":
+			_boss.add_rig_prop(preload("res://assets/models/enemies/amina_stage_trim.glb"), "mixamorig_Spine2", Vector3(0, 0.04, -0.10))
 	_boss.defeated.connect(_boss_defeated)
 	_boss.hp_changed.connect(hud.set_boss_hp)
 
@@ -377,6 +454,7 @@ func _start_boss(_p: Node) -> void:
 	_boss_started = true
 	_arena_objective.hide()
 	if story:
+		barks.stop()
 		await story.play(route_id + ".boss")
 	_boss.chase_radius = 20.0
 	hud.show_boss(_cfg.boss.to_upper(), _boss.max_hp, "ОПАСНЫЙ", 4)
@@ -433,7 +511,7 @@ func _ring(pos: Vector3, radius: float, delay: float) -> Node3D:
 	ring.position = pos
 	ring.radius = radius
 	ring.delay = delay
-	ring.damage = 12.0
+	ring.damage = 15.0
 	ring.color = _cfg.color.lightened(0.15)
 	add_child(ring)
 	return ring
@@ -511,7 +589,7 @@ func _update_smoke(delta: float) -> void:
 		_smoke_hazards[i] = cloud
 		var offset := player.global_position - Vector3(cloud.x, cloud.y, cloud.z)
 		if floorf(previous / 0.65) != floorf(cloud.w / 0.65) and Vector2(offset.x, offset.z).length() < 2.55 and absf(offset.y) < 2.2:
-			player.take_damage(6.0, Vector3.ZERO)
+			player.take_damage(8.0, Vector3.ZERO)
 
 
 func _spawn_guards() -> void:
@@ -521,18 +599,16 @@ func _spawn_guards() -> void:
 		guard.label_text = "Архангел" if story else "Ангел"
 		guard.base_color = _cfg.color
 		guard.chase_radius = 16.0
-		guard.hp = 4.0
-		guard.max_hp = 4.0
+		guard.return_on_fall = true
+		guard.hp = 9.0
+		guard.damage = 15.0
+		guard.visual_scene = preload("res://assets/models/enemies/sky_sentinel.glb")
+		guard.bark_line = "mob_sky"
+		guard.bark_mixer = barks
 		add_child(guard)
-		_dress_angel(guard)
 		if story:
 			_guards_alive += 1
 			guard.defeated.connect(_guard_defeated)
-
-
-func _dress_angel(angel: CharacterBody3D) -> void:
-	angel.add_rig_prop(WINGS, "mixamorig_Spine2", Vector3(0, -0.33, 0.08))
-	angel.add_rig_prop(HALO, "mixamorig_Head", Vector3(0, 0.23, 0.0))
 
 
 func _heaven_damage(damage: float) -> float:
@@ -576,6 +652,7 @@ func _guard_defeated() -> void:
 
 func _boss_defeated() -> void:
 	_boss_down = true
+	barks.stop()
 	if route_id == "heaven" and _guards_alive > 0:
 		hud.set_boss_hp(0)
 		hud.show_message("Победи остальных архангелов", 3.0)
@@ -785,6 +862,7 @@ func _meet_god() -> void:
 	await story.fade(0.0, .78)
 	await story.play("heaven.morning", .14)
 	await room.stand()
+	await story.play("heaven.last", .1)
 	await room.leave()
 	await story.fade(1.0, .88)
 

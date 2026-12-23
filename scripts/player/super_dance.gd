@@ -1,12 +1,11 @@
 extends Node3D
-## Супер-ульта «Бразильский танец». Тома танцует ~5.6 с под свою песню, враги вокруг замирают,
-## на каждый «бит» волна бьёт всех в радиусе на 5% их максимального HP — всего 20%.
-## Песня: res://assets/music/super_ult.ogg (пока её нет — играет трек из радио).
+## Танец запускается без заряда и прерывается от удара.
+## Каждая волна наносит урон врагам рядом с Томой.
 
 signal finished
 
 const DURATION := 5.6
-const RADIUS := 16.0
+const RADIUS := 6.5
 const PULSES := [1.3, 2.5, 3.7, 4.9]
 const PER_PULSE := 0.05
 
@@ -34,7 +33,6 @@ var player: Node3D
 var _t := 0.0
 var _pulse_i := 0
 var _targets: Array = []
-var _music: AudioStreamPlayer
 var _lights: Array = []
 var _floor_mat: ShaderMaterial
 var _done := false
@@ -49,21 +47,14 @@ func _ready() -> void:
 			continue
 		if n.global_position.distance_to(player.global_position) <= RADIUS:
 			_targets.append(n)
-			if n.has_method("freeze"):
-				n.freeze(DURATION + 0.4)
 	# танец
 	var m = player.model
 	if m and m.has_method("hold"):
 		m.hold("samba" if m.has_anim("samba") else "dance_01")
-	# музыка
-	var audio = get_parent().get("stage_audio")
-	if DisplayServer.get_name() != "headless" and (audio == null or not audio.combat_active()):
-		var track: Dictionary = preload("res://scripts/audio/playlist.gd").draw()
-		_music = AudioStreamPlayer.new()
-		_music.stream = load(track.path)
-		_music.volume_db = float(track.gain)
-		add_child(_music)
-		_music.play()
+	var level := get_parent()
+	var voice = level.get("barks")
+	if voice:
+		voice.say("dance_toma", true)
 	_build_floor()
 	_build_lights()
 	_build_confetti()
@@ -167,7 +158,7 @@ func _pulse() -> void:
 	tw.chain().tween_callback(ring.queue_free)
 	# урон: 5% от максимального HP каждого врага в радиусе
 	for e in _targets:
-		if not is_instance_valid(e):
+		if not is_instance_valid(e) or e.global_position.distance_to(player.global_position) > RADIUS:
 			continue
 		if e.has_method("take_percent"):
 			e.take_percent(PER_PULSE)
@@ -183,8 +174,6 @@ func stop() -> void:
 		player.model.release()
 	finished.emit()
 	var tw := create_tween().set_parallel()
-	if _music and _music.stream:
-		tw.tween_property(_music, "volume_db", -40.0, 0.8)
 	tw.tween_method(func(v: float) -> void: _floor_mat.set_shader_parameter("fade", v), 1.0, 0.0, 0.8)
 	for l in _lights:
 		tw.tween_property(l, "light_energy", 0.0, 0.8)
