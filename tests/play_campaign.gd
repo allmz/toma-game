@@ -219,8 +219,8 @@ func _route(level) -> bool:
 		if DOORS.has(id):
 			if not await _walk(level, Vector2(x, edge - 3.4)):
 				return false
-		var launch_z := edge - (1.15 if id == "mall" else 0.5)
-		if not await _walk(level, Vector2(x, launch_z)):
+		var launch_z := edge - (1.15 if id == "mall" else 0.8)
+		if not await _walk(level, Vector2(x, launch_z), 280, 0.45):
 			return false
 		if not await _jump_to(level, Vector2(x, edge + 4.3)):
 			return false
