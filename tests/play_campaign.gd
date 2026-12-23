@@ -4,7 +4,7 @@ extends Node
 ## A full run begins with an empty in-memory save.
 
 const RaceDriver = preload("res://tests/race_driver.gd")
-const DOORS := {"loans": [-2.3, 3.2, -2.5], "turan": [0.0, 0.0, 0.0], "pc_club": [2.1, -2.1, 2.1]}
+const DOORS := {"loans": [-2.3, 3.2, -2.5], "pc_club": [2.1, -2.1, 2.1]}
 var fails := 0
 var elapsed_frames := 0
 var _story_mode := false
@@ -185,45 +185,34 @@ func _jump_to(level, xz: Vector2, jump_twice := true) -> bool:
 func _route(level) -> bool:
 	var p = level.player
 	var id: String = level.level_id
-	for section in 3:
-		if id == "turan":
-			var lecture_z: float = [10.0,29.0,48.0][section]
-			if not await _walk(level, Vector2(1.1, lecture_z)):
+	if id == "turan":
+		for i in level.LECTURE_Z.size():
+			if not await _walk(level, Vector2(0, level.LECTURE_Z[i]), 650):
 				return false
-			var ix: int = level._lecture_index
-			for i in 420:
-				if level._lecture_index > ix:
-					break
-				if p.global_position.distance_to(Vector3(1.1, 0.8, lecture_z)) > 0.45:
-					var d: Vector3 = Vector3(1.1,p.position.y,lecture_z) - p.position
-					_face(p,d)
-					_action("move_forward", 0.45)
-				else:
-					_action("move_forward", 0.0)
-				_action("attack", float(i % 24 == 0))
-				_action("heal", float(p.hp < 78.0))
-				await _frame()
-			_release()
-			if level._lecture_index <= ix:
-				print("LECTURE_FAIL ", section, " hp=", p.hp, " pos=", p.global_position)
+			if level._lecture_index != i + 1:
+				print("LECTURE_FAIL ", i, " count=", level._lecture_index, " pos=", p.global_position)
 				return false
-		var edge: float = [17.0,36.0,55.0][section]
-		var x: float = DOORS[id][section] if DOORS.has(id) else 0.0
-		if id == "medeu":
-			x = [5.4, -5.4, 4.8][section]
-		if id == "mall":
-			x = [0.6, 5.8, -5.8][section]
-			for approach in [Vector2(0, edge - 4.25), Vector2(x, edge - 4.25)]:
-				if not await _walk(level, approach):
+		if not await _walk(level, Vector2(0, 60.0), 650):
+			return false
+	else:
+		for section in 3:
+			var edge: float = [17.0,36.0,55.0][section]
+			var x: float = DOORS[id][section] if DOORS.has(id) else 0.0
+			if id == "medeu":
+				x = [5.4, -5.4, 4.8][section]
+			if id == "mall":
+				x = [0.6, 5.8, -5.8][section]
+				for approach in [Vector2(0, edge - 4.25), Vector2(x, edge - 4.25)]:
+					if not await _walk(level, approach):
+						return false
+			if DOORS.has(id):
+				if not await _walk(level, Vector2(x, edge - 3.4)):
 					return false
-		if DOORS.has(id):
-			if not await _walk(level, Vector2(x, edge - 3.4)):
+			var launch_z := edge - (1.15 if id == "mall" else 0.8)
+			if not await _walk(level, Vector2(x, launch_z), 280, 0.45):
 				return false
-		var launch_z := edge - (1.15 if id == "mall" else 0.8)
-		if not await _walk(level, Vector2(x, launch_z), 280, 0.45):
-			return false
-		if not await _jump_to(level, Vector2(x, edge + 4.3)):
-			return false
+			if not await _jump_to(level, Vector2(x, edge + 4.3)):
+				return false
 	if not await _walk(level, Vector2(0, 63)):
 		return false
 	if not await _fight(level, level._boss, "normis"):

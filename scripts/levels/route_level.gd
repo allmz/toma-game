@@ -43,7 +43,7 @@ const FLOOR_TEXTURE := {
 	"heaven": "paint_white",
 }
 const CROSSINGS := {
-	"loans": [-5.2, 4.3, -4.8], "turan": [4.7, -4.7, 0.0],
+	"loans": [-5.2, 4.3, -4.8], "turan": [0.0, 0.0, 0.0],
 	"mall": [0.0, 5.8, -5.8], "pc_club": [-6.0, 0.0, 6.0],
 	"basketball": [0.0, 0.0, 0.0], "casino": [-4.8, 4.8, 0.0],
 	"karaoke": [5.8, 2.0, -5.8], "concert": [-5.8, 0.0, 5.8],
@@ -61,8 +61,7 @@ var _gate: StaticBody3D
 var _boss: CharacterBody3D
 var _boss_started := false
 var _lecture_index := 0
-var _lecture_time := 0.0
-var _lecture_gate: StaticBody3D
+var _visited_lectures: Array[bool] = [false, false, false]
 var _lecture_indicator: Node3D
 var _call_cooldown := 2.5
 var _attack_index := 0
@@ -77,7 +76,6 @@ var _discarded_waka: Node3D
 var _ball: Node3D
 var _smoke_hazards: Array[Vector4] = []
 var _smoke_motion: ParticleProcessMaterial
-var _lecture_checked := false
 var _casino_claimed := false
 var _rendered_prop := {}
 
@@ -126,14 +124,16 @@ func build() -> void:
 	add_bueno(Vector3(6, arena + 1.0, 68), true)
 	add_checkpoint(Vector3(0, arena + 1.0, 59), Vector3(14, 3, 2))
 	if route_id == "turan":
-		_lecture_gate = add_box(Vector3(0, 3.0, 57), Vector3(18, 6.0, 0.5), wall_mat)
-		for z in LECTURE_Z:
-			add_box(Vector3(0, 0.04, z), Vector3(3.8, 0.08, 3.8), trim_mat)
+		for room in LECTURE_Z.size():
+			var z: float = LECTURE_Z[room]
+			add_deco(Util.box(Vector3(4.2, 0.016, 4.6), accent.lightened(0.24)), Vector3(0, 0.012, z))
+			add_sign(Vector3(0, 3.05, z - 1.7), "АУДИТОРИЯ %d" % (room + 1), 38)
+			add_trigger(Vector3(0, 3.0, z), Vector3(18.0, 8.0, 6.0), _visit_lecture.bind(room))
 		_lecture_indicator = add_objective(Vector3(0, 0, LECTURE_Z[0]))
 	_build_arena_gate(arena, wall_mat, trim_mat)
 	_build_boss(accent)
 	RouteDressing.new().build(self, route_id, accent)
-	add_trigger(Vector3(0, arena + 2.4, 62), Vector3(18, 7, 3), _start_boss)
+	add_trigger(Vector3(0, arena + 2.4, 62), Vector3(18, 7, 3), _start_boss, route_id != "turan")
 	add_trigger(Vector3(0, arena + 1.5, 79), Vector3(16, 3, 3), _passed_arena_gate)
 	add_trigger(Vector3(0, arena + 2.4, 91), Vector3(16, 7, 5), _finish_route, false)
 	_arena_objective = add_objective(Vector3(0, arena, 70))
@@ -176,6 +176,11 @@ func _build_crossings(material: Material) -> void:
 		var ground := _ground_y(z)
 		var rise := 0.7 if route_id == "medeu" else 0.42
 		match route_id:
+			"turan":
+				add_box(Vector3(0.0, -.14, z), Vector3(4.65, .28, 3.35), material)
+				for side in [-1.0, 1.0]:
+					add_deco(Util.box(Vector3(.11, .035, 3.25), Color(.89, .94, .96)),
+						Vector3(side * 2.18, .025, z))
 			"mall":
 				# Escalator steps leave a faster jump down the other side.
 				for j in 7:
@@ -214,7 +219,7 @@ func _build_shell(wall: Material, trim: Material) -> void:
 
 
 func _build_room_dividers(wall: Material, trim: Material) -> void:
-	var doorways := {"loans": [-2.3, 3.2, -2.5], "turan": [0.0, 0.0, 0.0], "pc_club": [2.1, -2.1, 2.1]}
+	var doorways := {"loans": [-2.3, 3.2, -2.5], "pc_club": [2.1, -2.1, 2.1]}
 	if not doorways.has(route_id):
 		return
 	for i in 3:
@@ -237,29 +242,21 @@ func _physics_process(delta: float) -> void:
 			_cast_boss_attack()
 	_update_ball_return()
 	_update_smoke(delta)
-	if route_id != "turan" or _lecture_index >= LECTURE_Z.size() or not is_instance_valid(player):
+
+
+func _visit_lecture(_player: Node, room: int) -> void:
+	if _visited_lectures[room]:
 		return
-	var goal := Vector2(0.0, LECTURE_Z[_lecture_index])
-	var here := Vector2(player.global_position.x, player.global_position.z)
-	if here.distance_to(goal) > 1.9 or player.global_position.y > 2.0:
-		_lecture_time = 0.0
-		_lecture_checked = false
+	_visited_lectures[room] = true
+	_lecture_index += 1
+	if _lecture_index == LECTURE_Z.size():
+		_lecture_indicator.hide()
+		_arena_objective.show()
+		hud.show_message("Пары 3/3 · Иди к Сымбат", 4.0)
 		return
-	_lecture_time += delta
-	if not _lecture_checked and _lecture_time >= 1.0:
-		_lecture_checked = true
-		_ring(Vector3(here.x, 0, here.y), 0.70, 0.85)
-	if _lecture_time >= 3.5:
-		_lecture_time = 0.0
-		_lecture_checked = false
-		_lecture_index += 1
-		hud.show_message("Пара %d/3" % _lecture_index, 2.0)
-		if _lecture_index == LECTURE_Z.size():
-			_lecture_gate.queue_free()
-			_lecture_indicator.hide()
-			_arena_objective.show()
-		else:
-			_lecture_indicator.position.z = LECTURE_Z[_lecture_index]
+	var next := _visited_lectures.find(false)
+	_lecture_indicator.position.z = LECTURE_Z[next]
+	hud.show_message("Пары %d/3 · Следующая аудитория %d" % [_lecture_index, next + 1], 3.4)
 
 
 func _prop(id: String, pos: Vector3, yaw := 0.0) -> void:
@@ -372,6 +369,10 @@ func _build_boss(accent: Color) -> void:
 
 func _start_boss(_p: Node) -> void:
 	if _boss_started or _boss_cleared or not is_instance_valid(_boss):
+		return
+	if route_id == "turan" and _lecture_index < LECTURE_Z.size():
+		hud.show_message("До встречи с Сымбат зайди в аудиторию %d · Пары %d/3" %
+			[_visited_lectures.find(false) + 1, _lecture_index], 4.5)
 		return
 	_boss_started = true
 	_arena_objective.hide()

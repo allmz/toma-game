@@ -33,12 +33,11 @@ func _ready() -> void:
 			_check("collector call attack", lvl._call_cooldown > 4.0)
 		_check(id + " gate", is_instance_valid(lvl._gate))
 		if id == "turan":
-			_check("turan lecture gate", is_instance_valid(lvl._lecture_gate))
-			for z in [10.0, 29.0, 48.0]:
-				lvl.player.position = Vector3(0, 0.9, z)
-				lvl._lecture_time = 3.49
-				await _frames(3)
-			_check("turan lectures complete", lvl._lecture_index == 3 and not is_instance_valid(lvl._lecture_gate))
+			for z in [10.0, 29.0, 10.0, 48.0]:
+				lvl.player.position = Vector3(3.5, 0.9, z)
+				await _frames(4)
+			_check("visiting each Turan hall counts once", lvl._lecture_index == 3)
+			_check("Turan boss route is marked", lvl._arena_objective.visible and not lvl._lecture_indicator.visible)
 		if id == "heaven":
 			lvl._start_boss(lvl.player)
 			lvl._boss.take_hit(Vector3.ZERO, 100.0)
