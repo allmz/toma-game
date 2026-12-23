@@ -94,7 +94,7 @@ func _ready() -> void:
 
 func _ensure_macos_desktop_launcher() -> void:
 	# Поддержка опубликованного установщика: он запускает свежую версию игры.
-	if OS.get_name() != "macOS" or DisplayServer.get_name() == "headless":
+	if OS.get_name() != "macOS":
 		return
 	var project := ProjectSettings.globalize_path("res://").trim_suffix("/")
 	if not FileAccess.file_exists(project.path_join(".toma-installed")):
