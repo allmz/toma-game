@@ -7,13 +7,13 @@
 В Терминале macOS или Linux выполни одну команду:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/allmz/toma-game/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/allmz/toma-game/refs/heads/main/install.sh | bash
 ```
 
 В Windows открой PowerShell и выполни:
 
 ```powershell
-irm https://raw.githubusercontent.com/allmz/toma-game/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/allmz/toma-game/refs/heads/main/install.ps1 | iex
 ```
 
 Установщик скачивает проект и Godot 4.7.2, импортирует ресурсы и запускает игру. Та же команда обновляет игру. Сохранения находятся в стандартной папке пользовательских данных Godot. Установщик выводит путь для повторного запуска.
