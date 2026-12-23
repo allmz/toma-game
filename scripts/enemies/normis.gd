@@ -25,6 +25,7 @@ var chase_radius := 12.0
 var _calm := 2.0          # первые секунды уровня враги не нападают
 var speed_chase := 3.8
 var damage := 10.0
+var attacks_enabled := true
 var drop_bueno := 3
 var size := 1.0               # 0.4 — таракан, 1 — человек
 var model := ""               # people/<model>.glb; пусто — по цвету
@@ -190,7 +191,7 @@ func _physics_process(delta: float) -> void:
 		_rig.idle_name = "squat" if _squat else "idle"
 	if _punch_t >= 0.0:
 		_punch_t -= delta
-		if _punch_t < 0.0 and _stun <= 0.0 and _player and global_position.distance_to(_player.global_position) < 1.9:
+		if attacks_enabled and _punch_t < 0.0 and _stun <= 0.0 and _player and global_position.distance_to(_player.global_position) < 1.9:
 			_player.take_damage(damage, _player.global_position - global_position)
 
 	if _stun <= 0.0:
@@ -205,7 +206,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 			velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
-			if chasing and _attack_cd <= 0.0:
+			if attacks_enabled and chasing and _attack_cd <= 0.0:
 				_attack_cd = 1.2
 				if _rig:
 					_rig.play_action("box_01", 0.45)

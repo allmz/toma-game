@@ -69,9 +69,22 @@ func build() -> void:
 
 func after_spawn() -> void:
 	player.ult_passive = 3.0
+	if Campaign.enabled():
+		player.controls_enabled = false
 	_tutorial = Tutorial.new()
 	hud.add_child(_tutorial)
 	_keys_marker = add_objective(Vector3(2.5, 0, 10.6))
+
+
+func play_opening() -> void:
+	await super.play_opening()
+	player.controls_enabled = true
+
+
+func _add_tutorial_roach(at: Vector3, size := 0.35) -> CharacterBody3D:
+	var roach := add_normis(at, "таракан", Color(0.35, 0.2, 0.1), size)
+	roach.attacks_enabled = false
+	return roach
 
 
 # ================================================================ материалы
@@ -266,8 +279,8 @@ func _build_bedroom() -> void:
 	add_prop(M + "wall_clock", Vector3(2.45, 2.65, 2.88), Vector3.ONE, 180.0, false)
 
 	# тараканы для обучения ударам
-	add_normis(Vector3(-2.7, 0.3, 0.9), "таракан", Color(0.35, 0.2, 0.1), 0.35)
-	add_normis(Vector3(-2.6, 0.3, -1.3), "таракан", Color(0.35, 0.2, 0.1), 0.35)
+	_add_tutorial_roach(Vector3(-2.7, 0.3, 0.9))
+	_add_tutorial_roach(Vector3(-2.6, 0.3, -1.3))
 	add_bueno_line(Vector3(-1.2, 0.5, 2.2), Vector3(1.2, 0.5, 2.2), 5)
 
 
@@ -380,7 +393,7 @@ func _build_bathroom() -> void:
 	add_prop(M + "towel_rail", Vector3(-1.52, 0.9, 4.2), Vector3.ONE, 90.0, false)
 	add_bueno_line(Vector3(-1.2, 0.85, 3.47), Vector3(0.0, 0.85, 3.47), 3)
 	add_bueno(Vector3(-0.65, 1.3, 6.25))
-	add_normis(Vector3(0.0, 0.3, 5.4), "таракан", Color(0.35, 0.2, 0.1), 0.35)
+	_add_tutorial_roach(Vector3(0.0, 0.3, 5.4))
 
 
 # ================================================================ кухня
@@ -407,7 +420,7 @@ func _build_kitchen() -> void:
 	add_bueno_line(Vector3(5.2, 1.15, 6.0), Vector3(6.0, 1.15, 6.0), 3)
 	add_bueno_line(Vector3(5.4, 1.3, 3.4), Vector3(7.0, 1.3, 3.4), 4)
 	for p in [Vector3(4.2, 0.3, 6.8), Vector3(6.9, 0.3, 7.2), Vector3(6.8, 0.3, 5.0)]:
-		add_normis(p, "таракан", Color(0.35, 0.2, 0.1), 0.35)
+		_add_tutorial_roach(p)
 	add_sign(Vector3(5.6, 2.6, 3.4), "ТАРАКАНЫ! Бей: F / ЛКМ", 26)
 
 
@@ -474,7 +487,7 @@ func _on_living_enter(_p: Node) -> void:
 	_wave_barrier = add_box(Vector3(3.5, 1.1, -0.1), Vector3(0.3, 2.2, 1.1), Color.WHITE)
 	_wave_barrier.get_child(0).visible = false
 	hud.show_big("ТАРАКАНИЙ НАБЕГ!", 1.6)
-	hud.show_message("Телевизор включился сам... из-под дивана лезут тараканы! Перекат — Ctrl/◯", 4.0)
+	hud.show_message("Тараканы в квартире безопасны. Попробуй три удара мечом подряд.", 4.0)
 	if _tv_screen:
 		var glow := StandardMaterial3D.new()
 		glow.albedo_color = Color(0.7, 0.9, 1.0)
@@ -491,7 +504,7 @@ func _on_living_enter(_p: Node) -> void:
 
 func _spawn_wave(points: Array) -> void:
 	for p in points:
-		var e := add_normis(p, "", Color(0.35, 0.2, 0.1), 0.42)
+		var e := _add_tutorial_roach(p, 0.42)
 		e.hp = 2.0
 		e.max_hp = 2.0
 		e.chase_radius = 12.0
@@ -607,8 +620,8 @@ func _build_stairwell() -> void:
 	add_sign(Vector3(5.1, 1.2, 13.0), "↓ прыгни в пролёт ↓", 22)
 	# промежуточная 3→2: окно, изолента на подоконнике, тараканы
 	add_item("tape", Vector3(8.75, -1.625 + 1.0, 13.0))
-	add_normis(Vector3(7.6, -1.3, 12.0), "", Color(0.35, 0.2, 0.1), 0.35)
-	add_normis(Vector3(7.8, -1.3, 14.2), "", Color(0.35, 0.2, 0.1), 0.35)
+	_add_tutorial_roach(Vector3(7.6, -1.3, 12.0))
+	_add_tutorial_roach(Vector3(7.8, -1.3, 14.2))
 	# --- 2 этаж: у соседей ремонт
 	add_prop(V3 + "neighbor_door", Vector3(0.62, FLOOR_Y[1], 12.2), Vector3.ONE, 90.0, false)
 	add_prop(V3 + "neighbor_door", Vector3(1.9, FLOOR_Y[1], 14.98), Vector3.ONE, 180.0, false)

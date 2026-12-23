@@ -53,6 +53,12 @@ func test_apartment() -> void:
 	for c in lvl.get_children():
 		if c.is_in_group("enemies"): roach = c; break
 	check("roach exists", roach != null)
+	if roach:
+		var before: float = p.hp
+		roach.global_position = p.global_position + Vector3(0.64, -0.55, 0)
+		roach._calm = 0.0
+		await frames(90)
+		check("tutorial cockroach cannot harm Toma", is_equal_approx(p.hp, before), p.hp)
 	# door -> keys
 	p.global_position = Vector3(2.5, 1.0, 10.3); await frames(10)
 	check("keys revealed", lvl._keys_revealed)

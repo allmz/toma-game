@@ -104,7 +104,7 @@ func _check_story() -> void:
 		for line: Array in lines:
 			if not ResourceLoader.exists("res://assets/story/voices/%s.mp3" % line[0]):
 				_fail("story", "missing voice: " + str(line[0]))
-	var expected := ["narrator", "phone", "bed_boss", "apashka", "loan", "class", "rematch", "sale", "match",
+	var expected := ["narrator", "phone", "tutorial_open", "bed_boss", "apashka", "loan", "class", "rematch", "sale", "match",
 		"bet", "slot", "safe", "bar", "shot", "song", "summit", "puff", "trash", "bed",
 		"goodnight", "heaven", "arch", "guards", "gnome", "god", "morning", "awake"]
 	var cursor := -1

@@ -94,6 +94,9 @@ chmod +x "$stage/toma"
 printf '%s\n' "$engine" >"$stage/runtime"
 mv -f "$stage/runtime" "$install_dir/runtime"
 mv -f "$stage/toma" "$install_dir/toma"
+if [[ "$platform" == macos.* ]]; then
+    /bin/bash "$game_dir/tools/install_macos_launcher.sh" "$install_dir/toma" "${TOMA_DESKTOP_DIR:-$HOME/Desktop}"
+fi
 printf 'Тома установлена. Повторный запуск: %q\n' "$install_dir/toma"
 
 if ! "$install_only"; then

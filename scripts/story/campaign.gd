@@ -76,6 +76,7 @@ func play(cue: String, dim := 0.28) -> void:
 	get_tree().paused = true
 	_veil.color.a = dim
 	_caption.show()
+	var movie_step := _movie_step()
 	for data: Array in lines:
 		_advance = false
 		_speaker.text = data[2]
@@ -86,9 +87,9 @@ func play(cue: String, dim := 0.28) -> void:
 		if _audio.stream != null:
 			_audio.play()
 			seconds = maxf(seconds, _audio.stream.get_length() + 0.52)
-		while seconds > 0.0 and not _advance and not _skip:
+		while (seconds > 0.0 or _audio.playing) and not _advance and not _skip:
 			await get_tree().process_frame
-			seconds -= get_process_delta_time()
+			seconds -= movie_step if movie_step > 0.0 else get_process_delta_time()
 		_audio.stop()
 		if _skip:
 			break
@@ -96,6 +97,14 @@ func play(cue: String, dim := 0.28) -> void:
 	_veil.color.a = 0
 	_on_screen = false
 	get_tree().paused = previously_paused
+
+
+func _movie_step() -> float:
+	var args := OS.get_cmdline_user_args()
+	var fps_index := args.find("--capture-fps")
+	if fps_index >= 0 and fps_index + 1 < args.size():
+		return 1.0 / maxf(1.0, args[fps_index + 1].to_float())
+	return 0.0
 
 
 func fade(opacity: float, duration: float) -> void:

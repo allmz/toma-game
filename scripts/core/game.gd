@@ -89,6 +89,26 @@ func _ready() -> void:
 	_load_settings()
 	_build_fps_label()
 	apply_quality()
+	_ensure_macos_desktop_launcher()
+
+
+func _ensure_macos_desktop_launcher() -> void:
+	# Поддержка опубликованного установщика: он запускает свежую версию игры.
+	if OS.get_name() != "macOS" or DisplayServer.get_name() == "headless":
+		return
+	var project := ProjectSettings.globalize_path("res://").trim_suffix("/")
+	if not FileAccess.file_exists(project.path_join(".toma-installed")):
+		return
+	var launcher := project.get_base_dir().get_base_dir().path_join("toma")
+	var writer := project.path_join("tools/install_macos_launcher.sh")
+	if not FileAccess.file_exists(launcher) or not FileAccess.file_exists(writer):
+		return
+	var desktop := OS.get_environment("TOMA_DESKTOP_DIR")
+	if desktop.is_empty():
+		desktop = OS.get_system_dir(OS.SYSTEM_DIR_DESKTOP)
+	var status := OS.execute("/bin/bash", [writer, launcher, desktop])
+	if status != 0:
+		push_warning("Не удалось создать ярлык Томы на рабочем столе.")
 
 
 # ---------------------------------------------------------------- графика
