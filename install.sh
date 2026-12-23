@@ -53,7 +53,7 @@ engine="$runtime_dir/$executable"
 if [[ ! -x "$engine" ]]; then
     printf 'Загружаю Godot %s...\n' "$godot_version"
     mkdir "$stage/engine"
-    download "https://github.com/godotengine/godot-builds/releases/download/$godot_version/Godot_v$godot_version-$platform.zip" "$stage/engine.zip"
+    download "https://github.com/godotengine/godot-builds/releases/download/$godot_version/Godot_v${godot_version}_$platform.zip" "$stage/engine.zip"
     unzip -q "$stage/engine.zip" -d "$stage/engine"
     chmod +x "$stage/engine/$executable"
     mv "$stage/engine" "$runtime_dir"
